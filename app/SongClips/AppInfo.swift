@@ -1,0 +1,21 @@
+import Foundation
+
+/// App-wide names and folders. The app name is a placeholder until issue #2 is decided.
+enum AppInfo {
+    /// The name people see. It is also the default name of the Photos album.
+    static var name: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "SongClips"
+    }
+
+    /// ~/Library/Application Support/<bundle identifier>/
+    /// The folder uses the bundle identifier, not the display name, so a later app rename keeps the library.
+    static var supportFolder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let folder = Bundle.main.bundleIdentifier ?? "io.github.mintshows.SongClips"
+        return base.appending(path: folder, directoryHint: .isDirectory)
+    }
+
+    static var databaseURL: URL { supportFolder.appending(path: "library.sqlite") }
+    static var clipsFolder: URL { supportFolder.appending(path: "clips", directoryHint: .isDirectory) }
+    static var audioCacheFolder: URL { supportFolder.appending(path: "cache/audio", directoryHint: .isDirectory) }
+}
