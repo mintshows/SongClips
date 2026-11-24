@@ -1,0 +1,145 @@
+import Foundation
+import GRDB
+
+// The library tables. See AppDatabase.migrator for the schema.
+// File paths in the database are relative to AppInfo.supportFolder.
+
+/// A song from the iTunes catalog (or from video metadata for a pasted URL).
+struct Song: Codable, Sendable, Identifiable, Equatable, FetchableRecord, MutablePersistableRecord {
+    var id: Int64?
+    var artist: String
+    var title: String
+    var album: String?
+    var year: String?
+    var durationSeconds: Double?
+    var artworkURL: String?
+    var itunesTrackId: Int64?
+    var isrc: String?
+    var createdAt = Date()
+
+    static let sources = hasMany(Source.self)
+    static let clips = hasMany(Clip.self)
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+}
+
+/// A YouTube video that gives the audio for a song.
+struct Source: Codable, Sendable, Identifiable, Equatable, FetchableRecord, MutablePersistableRecord {
+    var id: Int64?
+    var songId: Int64
+    var youtubeId: String
+    var url: String
+    var title: String
+    var channel: String?
+    var durationSeconds: Double?
+    var isLive = false
+    /// The whole song audio in the cache, when downloaded.
+    var audioPath: String?
+    var createdAt = Date()
+
+    static let song = belongsTo(Song.self)
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+}
+
+/// The recipe for one clip. The app can render it again from these values.
+struct Clip: Codable, Sendable, Identifiable, Equatable, FetchableRecord, MutablePersistableRecord {
+    var id: Int64?
+    /// Folder name under clips/.
+    var uuid = UUID().uuidString
+    var songId: Int64
+    var sourceId: Int64?
+    var startSeconds: Double
+    var lengthSeconds: Double
+    var fadeIn: Double = 0
+    var fadeOut: Double = 0
+    /// Template and lyric settings as JSON (M3, M4).
+    var look: String?
+    var caption: String?
+    /// Original file path for clips imported from the old scripts (issue #9).
+    var importedFrom: String?
+    var createdAt = Date()
+
+    static let song = belongsTo(Song.self)
+    static let source = belongsTo(Source.self)
+    static let renders = hasMany(Render.self)
+    static let posts = hasMany(Post.self)
+
+    var folderPath: String { "clips/\(uuid)" }
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+}
+
+/// A file made from a clip: a video in one format, the cover image, or the links text.
+struct Render: Codable, Sendable, Identifiable, Equatable, FetchableRecord, MutablePersistableRecord {
+    enum Kind: String, Codable, Sendable, DatabaseValueConvertible {
+        case video, cover, links
+    }
+
+    var id: Int64?
+    var clipId: Int64
+    var kind: Kind
+    /// "9:16", "1:1", ... for videos.
+    var format: String?
+    var path: String
+    var width: Int?
+    var height: Int?
+    var bytes: Int64?
+    var createdAt = Date()
+
+    static let clip = belongsTo(Clip.self)
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+}
+
+/// One post on one site. A thread has part 1 (the clip) and part 2 (the reply with links).
+struct Post: Codable, Sendable, Identifiable, Equatable, FetchableRecord, MutablePersistableRecord {
+    enum Status: String, Codable, Sendable, DatabaseValueConvertible {
+        /// Posted through the site's API.
+        case posted
+        /// Posted in a browser tab and marked as posted by the user.
+        case marked
+        case pending
+        case failed
+    }
+
+    var id: Int64?
+    var clipId: Int64
+    /// "bluesky", "mastodon", "threads", "x", "facebook", "instagram".
+    var platform: String
+    var part = 1
+    var status: Status
+    var url: String?
+    /// Site-specific IDs as JSON (for example the Bluesky uri and cid), for replies and delete.
+    var remoteId: String?
+    var error: String?
+    var postedAt: Date?
+
+    static let clip = belongsTo(Clip.self)
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+}
+
+/// A clip with everything the Library screen shows.
+struct ClipSummary: Decodable, Sendable, Equatable, FetchableRecord {
+    enum PostState: Equatable, Sendable {
+        case notPosted
+        case posted(sites: Int)
+        case needsAttention
+    }
+
+    var clip: Clip
+    var song: Song
+    var renders: [Render]
+    var posts: [Post]
+
+    var postState: PostState {
+        if posts.contains(where: { $0.status == .failed }) { return .needsAttention }
+        let sites = Set(posts.filter { $0.status == .posted || $0.status == .marked }.map(\.platform))
+        return sites.isEmpty ? .notPosted : .posted(sites: sites.count)
+    }
+
+    func render(_ kind: Render.Kind, format: String? = nil) -> Render? {
+        renders.first { $0.kind == kind && (format == nil || $0.format == format) }
+    }
+}
