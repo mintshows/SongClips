@@ -20,7 +20,7 @@ struct ContentView: View {
     @State private var selection: SidebarItem? = .newClip
     // Kept here, so the search stays when you visit another sidebar item.
     @State private var findModel = FindModel()
-    @State private var newClipPath: [ClipTarget] = []
+    @State private var newClipPath: [NewClipRoute] = []
 
     var body: some View {
         NavigationSplitView {
