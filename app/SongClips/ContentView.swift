@@ -18,6 +18,9 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @State private var selection: SidebarItem? = .newClip
+    // Kept here, so the search stays when you visit another sidebar item.
+    @State private var findModel = FindModel()
+    @State private var newClipPath: [ClipTarget] = []
 
     var body: some View {
         NavigationSplitView {
@@ -29,8 +32,7 @@ struct ContentView: View {
         } detail: {
             switch selection ?? .newClip {
             case .newClip:
-                ContentUnavailableView("New clip", systemImage: "music.note",
-                                       description: Text("Search for a song. Coming in issue #4."))
+                NewClipFlow(model: findModel, path: $newClipPath)
             case .library:
                 ContentUnavailableView("Library", systemImage: "square.grid.2x2",
                                        description: Text("Your clips. Coming in issue #8."))
@@ -40,6 +42,7 @@ struct ContentView: View {
             }
         }
         .navigationTitle(AppInfo.name)
+        .tint(.orange)
     }
 }
 

@@ -85,6 +85,7 @@
 				5C0000000000000000000051 /* Sources */,
 				5C0000000000000000000030 /* Frameworks */,
 				5C0000000000000000000052 /* Resources */,
+				5C0000000000000000000053 /* Copy engine scripts */,
 			);
 			buildRules = (
 			);
@@ -180,6 +181,31 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		5C0000000000000000000053 /* Copy engine scripts */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../songclip.py",
+				"$(SRCROOT)/../songlinks.py",
+			);
+			name = "Copy engine scripts";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/engine/songclip.py",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/engine/songlinks.py",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The Python engine ships inside the app until M5 replaces it with Swift.\nset -e\nDEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/engine\"\nmkdir -p \"$DEST\"\ncp \"${SRCROOT}/../songclip.py\" \"${SRCROOT}/../songlinks.py\" \"$DEST/\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		5C0000000000000000000051 /* Sources */ = {
