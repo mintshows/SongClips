@@ -9,6 +9,12 @@ Usage:
   songclip "Artist" "Song" https://youtu.be/XXXX 1:42       # URL + names for better matching
   songclip "Artist" "Song" 1:42 --dry-run                   # just show the match
 
+Machine-readable modes (for the macOS app):
+  songclip --search-songs "halcyon few paper lanterns"       # iTunes song matches as JSON
+  songclip "Artist" "Song" --sources [--album A]             # ranked YouTube sources as JSON
+  songclip ... --progress-json                               # progress as JSON lines on stderr
+  songclip ... --audio-file song.m4a                         # cut from a local copy, no download
+
 Deps: yt-dlp, ffmpeg (Homebrew), Pillow (python3).
 """
 from __future__ import annotations
@@ -34,8 +40,22 @@ UA = {"User-Agent": "Mozilla/5.0 songclip"}
 
 
 # ---------------------------------------------------------------- helpers
+PROGRESS_JSON = False   # --progress-json: every stderr line is one JSON object
+
+
 def log(msg: str) -> None:
-    print(msg, file=sys.stderr, flush=True)
+    if PROGRESS_JSON:
+        print(json.dumps({"type": "log", "message": msg}), file=sys.stderr, flush=True)
+    else:
+        print(msg, file=sys.stderr, flush=True)
+
+
+def progress(step: str, msg: str) -> None:
+    """A named step the app can show: lookup, search, download, artwork, render, links, done."""
+    if PROGRESS_JSON:
+        print(json.dumps({"type": "progress", "step": step, "message": msg}), file=sys.stderr, flush=True)
+    else:
+        log(msg)
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
@@ -63,7 +83,7 @@ def fmt_ts(sec: float) -> str:
 
 def norm(s: str) -> str:
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9 ]+", " ", s.lower()).strip()
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", s.lower())).strip()
 
 
 def safe_name(s: str) -> str:
@@ -99,7 +119,7 @@ def score(entry: dict, artist: str, song: str, album_secs: float = 0) -> float:
         sc += 8
     if "official audio" in title:
         sc += 15
-    elif "official" in title:
+    elif re.search(r"\bofficial\b", title):   # not "unofficial"
         sc += 6
     for w in BAD_WORDS:
         if re.search(rf"\b{re.escape(w)}\b", title) and w not in t:
@@ -143,6 +163,35 @@ def is_live_version(title: str) -> bool:
     return bool(LIVE_RE.search(title))
 
 
+def badges(entry: dict, song: str, album_secs: float = 0) -> list[dict]:
+    """Short labels that explain the ranking. kind: good | warn | plain."""
+    title = norm(entry.get("title") or "")
+    chan = norm(entry.get("channel") or entry.get("uploader") or "")
+    t = norm(song)
+    out: list[dict] = []
+    if chan.endswith(" topic"):
+        out.append({"label": "Topic: studio audio", "kind": "good"})
+    if "official audio" in title:
+        out.append({"label": "Official audio", "kind": "good"})
+    elif re.search(r"\bofficial\b", title) or "vevo" in chan:
+        out.append({"label": "Official", "kind": "plain"})
+    if is_live_version(entry.get("title") or "") and "live" not in t:
+        out.append({"label": "Live", "kind": "warn"})
+    for w in ("cover", "remix", "karaoke", "instrumental", "slowed", "sped up", "nightcore", "lyrics"):
+        if re.search(rf"\b{re.escape(w)}\b", title) and w not in t:
+            out.append({"label": w.capitalize(), "kind": "warn"})
+            break
+    dur = entry.get("duration") or 0
+    if dur and album_secs:
+        diff = dur - album_secs
+        if abs(diff) <= 3:
+            out.append({"label": "Length matches album", "kind": "good"})
+        elif abs(diff) > 8:
+            out.append({"label": f"{abs(round(diff))} s {'longer' if diff > 0 else 'shorter'} than album",
+                        "kind": "warn"})
+    return out
+
+
 def names_from_video(info: dict) -> tuple[str, str]:
     """Best guess at (artist, song) from YouTube metadata/title."""
     if info.get("artist") and info.get("track"):
@@ -182,7 +231,8 @@ def album_match(want: str | None, got: str | None) -> bool:
     return bool(w) and (w in g or g in w)
 
 
-def itunes_artwork(artist: str, song: str, album: str | None = None) -> tuple[bytes | None, dict]:
+def itunes_artwork(artist: str, song: str, album: str | None = None,
+                   fetch: bool = True) -> tuple[bytes | None, dict]:
     terms = [f"{artist} {song}"] + ([f"{artist} {album}", f"{song} {album}"] if album else [])
     results = []
     for term in terms:
@@ -214,12 +264,37 @@ def itunes_artwork(artist: str, song: str, album: str | None = None) -> tuple[by
     if album and not album_match(album, best.get("collectionName")):
         log(f"  ⚠ album '{album}' not found on iTunes; using '{best.get('collectionName')}'")
     url = best["artworkUrl100"].replace("100x100bb", "1400x1400bb")
+    if not fetch:
+        return None, best
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=15) as r:
             return r.read(), best
     except Exception as ex:  # noqa: BLE001
         log(f"  artwork download failed: {ex}")
         return None, best
+
+
+def itunes_search(term: str, limit: int = 10) -> list[dict]:
+    """Free-text song search on iTunes. One entry per artist/title/album."""
+    q = urllib.parse.urlencode({"term": term, "entity": "song", "limit": min(200, limit * 4)})
+    with urllib.request.urlopen(urllib.request.Request(
+            f"https://itunes.apple.com/search?{q}", headers=UA), timeout=15) as r:
+        results = json.load(r).get("results", [])
+    seen, out = set(), []
+    for r in results:
+        k = (norm(r.get("artistName", "")), norm(r.get("trackName", "")), norm(r.get("collectionName", "")))
+        if k in seen:
+            continue
+        seen.add(k)
+        art = r.get("artworkUrl100") or ""
+        out.append({"artist": r.get("artistName"), "song": r.get("trackName"),
+                    "album": r.get("collectionName"), "year": (r.get("releaseDate") or "")[:4],
+                    "seconds": (r.get("trackTimeMillis") or 0) / 1000,
+                    "artwork": art.replace("100x100bb", "600x600bb"),
+                    "trackId": r.get("trackId"), "url": r.get("trackViewUrl")})
+        if len(out) >= limit:
+            break
+    return out
 
 
 def youtube_thumb(info: dict) -> bytes | None:
@@ -310,23 +385,24 @@ def render_frame(art_bytes: bytes, artist: str, song: str, out: Path, square: bo
 
 
 # ---------------------------------------------------------------- audio
-def fetch_audio(url: str, start: float, dur: float, tmp: Path) -> Path:
+def fetch_audio(url: str, start: float, dur: float, tmp: Path,
+                fade_in: float = 0, fade_out: float = 0) -> Path:
     end = start + dur
     out_tmpl = str(tmp / "section.%(ext)s")
-    log(f"↓ downloading {fmt_ts(start)}–{fmt_ts(end)} …")
+    progress("download", f"↓ downloading {fmt_ts(start)}–{fmt_ts(end)} …")
     try:
         run(["yt-dlp", "-f", "bestaudio/best", "--no-playlist", "--no-warnings",
              "--download-sections", f"*{start}-{end}", "-o", out_tmpl, url])
         files = list(tmp.glob("section.*"))
         if files and probe_duration(files[0]) >= dur - 1.5:
-            return trim(files[0], 0, dur, tmp / "clip.m4a")
+            return trim(files[0], 0, dur, tmp / "clip.m4a", fade_in, fade_out)
         log("  section download short/failed — falling back to full download")
     except subprocess.CalledProcessError as ex:
         log(f"  section download failed ({ex.stderr.strip().splitlines()[-1:]}) — full download")
     run(["yt-dlp", "-f", "bestaudio/best", "--no-playlist", "--no-warnings",
          "-o", str(tmp / "full.%(ext)s"), url])
     full = next(tmp.glob("full.*"))
-    return trim(full, start, dur, tmp / "clip.m4a")
+    return trim(full, start, dur, tmp / "clip.m4a", fade_in, fade_out)
 
 
 def probe_duration(p: Path) -> float:
@@ -337,9 +413,16 @@ def probe_duration(p: Path) -> float:
         return 0.0
 
 
-def trim(src: Path, start: float, dur: float, out: Path) -> Path:
+def trim(src: Path, start: float, dur: float, out: Path,
+         fade_in: float = 0, fade_out: float = 0) -> Path:
+    fades = []
+    if fade_in > 0:
+        fades.append(f"afade=t=in:st=0:d={fade_in}")
+    if fade_out > 0:
+        fades.append(f"afade=t=out:st={max(0.0, dur - fade_out)}:d={fade_out}")
     run(["ffmpeg", "-y", "-v", "error", "-ss", str(start), "-i", str(src), "-t", str(dur),
-         "-vn", "-c:a", "aac", "-b:a", "256k", "-ar", "44100", str(out)])
+         "-vn", *(["-af", ",".join(fades)] if fades else []),
+         "-c:a", "aac", "-b:a", "256k", "-ar", "44100", str(out)])
     return out
 
 
@@ -365,7 +448,7 @@ def reveal(p: Path) -> None:
 # ---------------------------------------------------------------- main
 def main() -> int:
     ap = argparse.ArgumentParser(description="Clip a song from YouTube into a social-ready MP4.")
-    ap.add_argument("args", nargs="+", metavar="ARG",
+    ap.add_argument("args", nargs="*", metavar="ARG",
                     help='"Artist" "Song" START  |  URL START  |  "Artist" "Song" URL START')
     ap.add_argument("-d", "--duration", type=parse_ts, default=30.0,
                     help="clip length: 30 (default), 60, 1m, 1:00 (max 5m)")
@@ -378,7 +461,38 @@ def main() -> int:
     ap.add_argument("--no-reveal", action="store_true", help="don't copy/reveal in Finder")
     ap.add_argument("--json", action="store_true", help="print result as JSON on stdout")
     ap.add_argument("--no-links", action="store_true", help="skip streaming-link lookup")
+    ap.add_argument("--search-songs", metavar="TEXT", help="print iTunes song matches as JSON and exit")
+    ap.add_argument("--sources", action="store_true",
+                    help='with "Artist" "Song": print ranked YouTube sources as JSON and exit')
+    ap.add_argument("--album-seconds", type=float, help="album track length (skips the iTunes lookup)")
+    ap.add_argument("--audio-file", help="cut from this local audio file instead of downloading")
+    ap.add_argument("--fade-in", type=float, default=0.0, help="audio fade-in seconds")
+    ap.add_argument("--fade-out", type=float, default=0.0, help="audio fade-out seconds")
+    ap.add_argument("--progress-json", action="store_true", help="stderr as JSON lines")
     a = ap.parse_args()
+    global PROGRESS_JSON
+    PROGRESS_JSON = a.progress_json
+
+    if a.search_songs:
+        print(json.dumps({"songs": itunes_search(a.search_songs)}, indent=2, ensure_ascii=False))
+        return 0
+    if a.sources:
+        if len(a.args) != 2:
+            ap.error('--sources needs "Artist" "Song"')
+        artist, song = a.args
+        secs = a.album_seconds
+        if secs is None:
+            _, meta = itunes_artwork(artist, song, a.album, fetch=False)
+            secs = (meta.get("trackTimeMillis") or 0) / 1000
+        progress("search", f"🔎 searching YouTube: {artist} - {song}")
+        res = search_youtube(artist, song, secs)
+        out = [{"id": e.get("id"), "url": e["_url"], "title": e.get("title"),
+                "channel": e.get("channel") or e.get("uploader"), "duration": e.get("duration"),
+                "score": e["_score"], "best": i == 0, "badges": badges(e, song, secs)}
+               for i, e in enumerate(res)]
+        print(json.dumps({"artist": artist, "song": song, "album_seconds": secs, "sources": out},
+                         indent=2, ensure_ascii=False))
+        return 0
     urls = [x for x in a.args if re.match(r"https?://", x)]
     rest = [x for x in a.args if not re.match(r"https?://", x)]
     if urls:
@@ -406,7 +520,7 @@ def main() -> int:
         if not (a.artist and a.song):
             a.artist, a.song = names_from_video(info)
             log(f"🎵 from video: {a.artist} — {a.song}{'  (live)' if live else ''}")
-    log("🍎 looking up album metadata/artwork on iTunes …")
+    progress("lookup", "🍎 looking up album metadata/artwork on iTunes …")
     want_itunes_art = not a.art
     _, meta = itunes_artwork(a.artist, a.song, a.album)  # metadata always (links, album)
     itunes_art = _ if want_itunes_art else None
@@ -419,7 +533,7 @@ def main() -> int:
     if a.url:
         url = a.url
     else:
-        log(f"🔎 searching YouTube: {a.artist} - {a.song}")
+        progress("search", f"🔎 searching YouTube: {a.artist} - {a.song}")
         results = search_youtube(a.artist, a.song, album_secs)
         if not results:
             log("no results"); return 1
@@ -458,9 +572,14 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="songclip-") as td:
         tmp = Path(td)
-        audio = fetch_audio(url, start, dur, tmp)
+        if a.audio_file:
+            progress("download", "✂ cutting from the local audio file …")
+            audio = trim(Path(a.audio_file).expanduser(), start, dur, tmp / "clip.m4a",
+                         a.fade_in, a.fade_out)
+        else:
+            audio = fetch_audio(url, start, dur, tmp, a.fade_in, a.fade_out)
 
-        log("🎨 artwork …")
+        progress("artwork", "🎨 artwork …")
         if a.art and a.art.lower() == "youtube":
             art, src = youtube_thumb(info), "YouTube thumbnail"
         elif a.art:
@@ -478,13 +597,15 @@ def main() -> int:
         render_frame(art, a.artist, a.song, frame, a.square)
         save_cover(art, out.with_suffix(".jpg"))
         result["cover"] = str(out.with_suffix(".jpg"))
-        log("🎬 rendering video …")
+        progress("render", "🎬 rendering video …")
         make_video(frame, audio, out)
 
     result["output"] = str(out)
     if not a.no_links:
         try:
             import songlinks
+            songlinks.log = log   # keep --progress-json output clean
+            progress("links", "🔗 gathering streaming links …")
             lr = songlinks.get_links(a.artist, a.song, itunes=meta, album=a.album,
                                      youtube_url=info.get("webpage_url", url),
                                      search_youtube=False)
@@ -496,7 +617,7 @@ def main() -> int:
         except Exception as ex:  # noqa: BLE001
             log(f"  link lookup failed: {ex}")
     result["seconds"] = round(probe_duration(out), 2)
-    log(f"✅ {out}  ({result['seconds']}s, {out.stat().st_size / 1e6:.1f} MB)")
+    progress("done", f"✅ {out}  ({result['seconds']}s, {out.stat().st_size / 1e6:.1f} MB)")
     if not a.no_reveal:
         copy_file_to_clipboard(out); reveal(out)
         log("📋 copied to clipboard and revealed in Finder")
