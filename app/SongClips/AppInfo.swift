@@ -18,4 +18,9 @@ enum AppInfo {
     static var databaseURL: URL { supportFolder.appending(path: "library.sqlite") }
     static var clipsFolder: URL { supportFolder.appending(path: "clips", directoryHint: .isDirectory) }
     static var audioCacheFolder: URL { supportFolder.appending(path: "cache/audio", directoryHint: .isDirectory) }
+
+    /// Turns a path stored in the library (relative to supportFolder) into a file URL.
+    static func fileURL(forLibraryPath path: String) -> URL {
+        supportFolder.appending(path: path)
+    }
 }

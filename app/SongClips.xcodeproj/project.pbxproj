@@ -10,14 +10,30 @@
 		5C0000000000000000000001 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 5C0000000000000000000002 /* GRDB */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		5C0000000000000000000105 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5C0000000000000000000070 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5C0000000000000000000050;
+			remoteInfo = SongClips;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		5C0000000000000000000010 /* SongClips.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SongClips.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5C0000000000000000000110 /* SongClipsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SongClipsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5C0000000000000000000020 /* SongClips */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = SongClips;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000120 /* SongClipsTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SongClipsTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -31,6 +47,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5C0000000000000000000130 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -38,6 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				5C0000000000000000000020 /* SongClips */,
+				5C0000000000000000000120 /* SongClipsTests */,
 				5C0000000000000000000041 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -46,6 +70,7 @@
 			isa = PBXGroup;
 			children = (
 				5C0000000000000000000010 /* SongClips.app */,
+				5C0000000000000000000110 /* SongClipsTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -76,6 +101,27 @@
 			productReference = 5C0000000000000000000010 /* SongClips.app */;
 			productType = "com.apple.product-type.application";
 		};
+		5C0000000000000000000150 /* SongClipsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C0000000000000000000160 /* Build configuration list for PBXNativeTarget "SongClipsTests" */;
+			buildPhases = (
+				5C0000000000000000000151 /* Sources */,
+				5C0000000000000000000130 /* Frameworks */,
+				5C0000000000000000000152 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5C0000000000000000000106 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5C0000000000000000000120 /* SongClipsTests */,
+			);
+			name = SongClipsTests;
+			productName = SongClipsTests;
+			productReference = 5C0000000000000000000110 /* SongClipsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -88,6 +134,10 @@
 				TargetAttributes = {
 					5C0000000000000000000050 = {
 						CreatedOnToolsVersion = 27.2;
+					};
+					5C0000000000000000000150 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 5C0000000000000000000050;
 					};
 				};
 			};
@@ -109,12 +159,20 @@
 			projectRoot = "";
 			targets = (
 				5C0000000000000000000050 /* SongClips */,
+				5C0000000000000000000150 /* SongClipsTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		5C0000000000000000000052 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C0000000000000000000152 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -131,7 +189,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5C0000000000000000000151 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5C0000000000000000000106 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5C0000000000000000000050 /* SongClips */;
+			targetProxy = 5C0000000000000000000105 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		5C0000000000000000000081 /* Debug */ = {
@@ -221,6 +294,38 @@
 			};
 			name = Release;
 		};
+		5C0000000000000000000161 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mintshows.SongClipsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SongClips.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SongClips";
+			};
+			name = Debug;
+		};
+		5C0000000000000000000162 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mintshows.SongClipsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SongClips.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SongClips";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -238,6 +343,15 @@
 			buildConfigurations = (
 				5C0000000000000000000081 /* Debug */,
 				5C0000000000000000000082 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5C0000000000000000000160 /* Build configuration list for PBXNativeTarget "SongClipsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C0000000000000000000161 /* Debug */,
+				5C0000000000000000000162 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

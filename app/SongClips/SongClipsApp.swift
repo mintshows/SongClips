@@ -2,11 +2,26 @@ import SwiftUI
 
 @main
 struct SongClipsApp: App {
+    /// The library database. Nil when it cannot open; the window then shows the error.
+    private let database: Result<AppDatabase, Error> = Result { try AppDatabase.openShared() }
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .frame(minWidth: 960, minHeight: 640)
+            Group {
+                switch database {
+                case .success(let db):
+                    ContentView().environment(\.appDatabase, db)
+                case .failure(let error):
+                    ContentUnavailableView("The library cannot open", systemImage: "exclamationmark.triangle",
+                                           description: Text(error.localizedDescription))
+                }
+            }
+            .frame(minWidth: 960, minHeight: 640)
         }
         .windowToolbarStyle(.unified)
     }
+}
+
+extension EnvironmentValues {
+    @Entry var appDatabase: AppDatabase? = nil
 }
