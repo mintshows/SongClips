@@ -106,6 +106,50 @@ struct OwnImageTests {
         #expect(ClipContent(art: art, artist: "A", title: "S").cover(for: cover) === art, "A missing image gives the album art")
     }
 
+    // MARK: Cover file
+
+    @Test func theCoverFileBecomesTheImageOfTheUser() throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let own = try OwnImage.importFile(try Self.png(.red, width: 300, height: 200, in: folder), supportFolder: folder)
+        let albumArt = try Self.png(.blue, width: 100, height: 100, in: folder, name: "A - S.jpg")
+        let output = folder.appending(path: "A - S.mp4")
+
+        for use in OwnImage.Use.allCases {
+            var result = MakeClipResult(output: output.path, cover: albumArt.path)
+            var style = ClipStyle()
+            style.setOwnImage(OwnImage(path: own.path, name: own.name, use: use))
+            EngineAPI.useOwnCover(style, result: &result, supportFolder: folder)
+            #expect(result.cover == albumArt.path, "The cover keeps its name")
+            let cover = try #require(NSImage(contentsOf: albumArt)?.cgImage)
+            #expect(cover.width == 300 && cover.height == 200, "\(use): the cover is the image of the user")
+        }
+    }
+
+    @Test func withoutTheImageTheCoverIsTheAlbumArt() throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let albumArt = try Self.png(.blue, width: 100, height: 100, in: folder, name: "A - S.jpg")
+        var result = MakeClipResult(output: folder.appending(path: "A - S.mp4").path, cover: albumArt.path)
+
+        EngineAPI.useOwnCover(ClipStyle(), result: &result, supportFolder: folder)
+        EngineAPI.useOwnCover(ClipStyle(ownImage: OwnImage(path: "images/missing.jpg", name: "x")), result: &result,
+                              supportFolder: folder)
+        #expect(result.cover == albumArt.path)
+        #expect(try #require(NSImage(contentsOf: albumArt)?.cgImage).width == 100)
+    }
+
+    @Test func thePostsDescribeThePicture() {
+        var thread = ClipThread(caption: "c", video: URL(filePath: "/v.mp4"), reply: "links", cover: URL(filePath: "/c.jpg"),
+                                artist: "A", title: "S")
+        #expect(thread.coverAlt == "Album art for \"S\" by A.")
+        thread.ownImage = .background
+        #expect(thread.coverAlt == "Picture for \"S\" by A.")
+        #expect(thread.videoAlt.hasSuffix("shown over the album art."))
+        thread.ownImage = .cover
+        #expect(thread.videoAlt == "Audio clip of \"S\" by A, shown over a picture.")
+    }
+
     // MARK: Frame
 
     @MainActor @Test func theImageIsTheBackgroundOrTheCover() throws {
