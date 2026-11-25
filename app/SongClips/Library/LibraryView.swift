@@ -9,8 +9,8 @@ struct LibraryView: View {
 
     @State private var showsDetail = true
     @State private var pendingDelete: ClipSummary?
-    /// The clip on the Share screen (a sheet).
-    @State private var sharingClipId: Int64?
+    /// The Share screen or the Make screen, in a sheet.
+    @State private var sheet: LibrarySheet?
     @State private var didOpenShareForTest = false
     @Environment(\.appDatabase) private var database
 
@@ -63,7 +63,8 @@ struct LibraryView: View {
                 if let summary = model.selected {
                     ClipDetailView(summary: summary, library: model, isSavingToPhotos: model.savingToPhotos.contains(summary.clip.id ?? -1),
                                    onSaveToPhotos: { Task { await model.saveToPhotos(summary) } },
-                                   onPostToSites: { sharingClipId = summary.clip.id },
+                                   onPostToSites: { summary.clip.id.map { sheet = .share($0) } },
+                                   onMakeAgain: { format in makeAgain(summary, in: format) },
                                    onDelete: { pendingDelete = summary })
                         .id(summary.clip.id)
                 } else {
@@ -73,26 +74,14 @@ struct LibraryView: View {
             }
             .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
         }
-        .sheet(isPresented: Binding(get: { sharingClipId != nil }, set: { if !$0 { sharingClipId = nil } })) {
-            if let clipId = sharingClipId, let database {
-                NavigationStack {
-                    ShareView(clipId: clipId, database: database, posting: model.posting)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { sharingClipId = nil }
-                            }
-                        }
-                }
-                .frame(minWidth: 940, idealWidth: 1040, minHeight: 640, idealHeight: 720)
-            }
-        }
+        .sheet(item: $sheet) { sheetContent($0) }
         #if DEBUG
         .task(id: model.selected?.clip.id) {
             // Test hook: -SCOpenShare YES opens the Share screen for the selected clip.
             guard UserDefaults.standard.bool(forKey: "SCOpenShare"), !didOpenShareForTest,
                   let id = model.selected?.clip.id else { return }
             didOpenShareForTest = true
-            sharingClipId = id
+            sheet = .share(id)
         }
         #endif
         .confirmationDialog("Delete this clip?", isPresented: Binding(
@@ -181,14 +170,103 @@ struct LibraryView: View {
         if let caption = summary.clip.caption, !caption.isEmpty {
             Button("Copy the links post") { copy(caption) }
         }
+        MakeAgainMenu(summary: summary) { format in makeAgain(summary, in: format) }
         Divider()
         Button("Delete Clip…", role: .destructive) { pendingDelete = summary }
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: LibrarySheet) -> some View {
+        if let database {
+            NavigationStack {
+                switch sheet {
+                case .share(let clipId):
+                    shareSheet(clipId, database: database)
+                case .makeAgain(let draft, let style, let startsNow):
+                    makeAgainSheet(draft, style: style, startsNow: startsNow, database: database)
+                }
+            }
+            .frame(minWidth: 940, idealWidth: 1040, minHeight: 640, idealHeight: 720)
+        }
+    }
+
+    private func shareSheet(_ clipId: Int64, database: AppDatabase) -> some View {
+        ShareView(clipId: clipId, database: database, posting: model.posting)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { sheet = nil }
+                }
+            }
+    }
+
+    private func makeAgainSheet(_ draft: ClipDraft, style: ClipStyle, startsNow: Bool, database: AppDatabase) -> some View {
+        MakeView(draft: draft, database: database, style: style, startsNow: startsNow,
+                 onShare: { clipId in
+                     model.selectedClipID = clipId
+                     sheet = .share(clipId)
+                 },
+                 onDone: { clipId in
+                     model.selectedClipID = clipId
+                     sheet = nil
+                 })
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { sheet = nil }
+                        .help("Close the screen. A clip that is not finished is stopped.")
+                }
+            }
+    }
+
+    /// Opens the Make screen for the same part of the song. With a format, the clip starts at
+    /// once in the style of the clip. Without one, the Style screen comes first.
+    private func makeAgain(_ summary: ClipSummary, in format: ClipFormat?) {
+        guard let draft = ClipDraft(remaking: summary) else { return }
+        var style = summary.style
+        if let format { style.format = format }
+        sheet = .makeAgain(draft, style, startsNow: format != nil)
     }
 
     private func reveal(_ summary: ClipSummary) {
         let file = summary.render(.video).map { AppInfo.fileURL(forLibraryPath: $0.path) }
             ?? AppInfo.fileURL(forLibraryPath: summary.clip.folderPath)
         NSWorkspace.shared.activateFileViewerSelecting([file])
+    }
+}
+
+/// The sheet of the Library.
+enum LibrarySheet: Identifiable {
+    case share(Int64)
+    /// A clip made again: the song part, the style to start with, and true to start at once.
+    case makeAgain(ClipDraft, ClipStyle, startsNow: Bool)
+
+    var id: String {
+        switch self {
+        case .share(let clipId): "share-\(clipId)"
+        case .makeAgain(let draft, let style, let startsNow): "make-\(draft.hashValue)-\(style.hashValue)-\(startsNow)"
+        }
+    }
+}
+
+/// "Make Again": a copy in each other format, or the Style screen (issue #23).
+struct MakeAgainMenu: View {
+    var summary: ClipSummary
+    /// Nil opens the Style screen.
+    var action: (ClipFormat?) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(ClipFormat.allCases.filter { $0 != summary.style.format }) { format in
+                Button("\(format.label) Copy") { action(format) }
+            }
+            Divider()
+            Button("In Another Style…") { action(nil) }
+        } label: {
+            Label("Make Again", systemImage: "arrow.trianglehead.2.clockwise")
+        }
+        .disabled(ClipDraft(remaking: summary) == nil)
+        .help(ClipDraft(remaking: summary) == nil
+              ? "This clip has no source video, so the app cannot cut the audio again."
+              : "Make a new clip from the same part of the song, in another size or style")
     }
 }
 
@@ -337,6 +415,7 @@ private struct ClipDetailView: View {
     var isSavingToPhotos = false
     var onSaveToPhotos: () -> Void = {}
     var onPostToSites: () -> Void = {}
+    var onMakeAgain: (ClipFormat?) -> Void = { _ in }
     var onDelete: () -> Void
     /// False for the debug picture: ImageRenderer cannot draw a ScrollView.
     var scrolls = true
@@ -387,6 +466,8 @@ private struct ClipDetailView: View {
                 }
 
                 section("Do more") {
+                    MakeAgainMenu(summary: summary, action: onMakeAgain)
+                        .fixedSize()
                     Button(action: onSaveToPhotos) {
                         Label(isSavingToPhotos ? "Adding to Photos…" : "Save to Photos",
                               systemImage: "photo.on.rectangle.angled")

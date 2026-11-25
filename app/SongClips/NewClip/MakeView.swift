@@ -12,12 +12,19 @@ struct MakeView: View {
     var onNewClip: () -> Void
     /// Opens the Share screen for the made clip.
     var onShare: (Int64) -> Void
+    /// Set when the Library makes a clip again: the Done button gives the new clip.
+    var onDone: ((Int64) -> Void)?
+    /// Starts the clip when the screen opens, without the Style phase.
+    var startsNow = false
 
-    init(draft: ClipDraft, database: AppDatabase, onNewClip: @escaping () -> Void,
-         onShare: @escaping (Int64) -> Void = { _ in }) {
-        _model = State(initialValue: MakeModel(draft: draft, database: database))
+    init(draft: ClipDraft, database: AppDatabase, style: ClipStyle? = nil, startsNow: Bool = false,
+         onNewClip: @escaping () -> Void = {}, onShare: @escaping (Int64) -> Void = { _ in },
+         onDone: ((Int64) -> Void)? = nil) {
+        _model = State(initialValue: MakeModel(draft: draft, database: database, style: style))
+        self.startsNow = startsNow
         self.onNewClip = onNewClip
         self.onShare = onShare
+        self.onDone = onDone
     }
 
     var body: some View {
@@ -52,8 +59,11 @@ struct MakeView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
         }
-        .navigationTitle("Make the clip")
+        .navigationTitle(onDone == nil ? "Make the clip" : "Make again")
         .onDisappear { model.cancel() }
+        .task {
+            if startsNow, model.phase == .choosing { model.make() }
+        }
         #if DEBUG
         .task {
             // Test hook: -SCAutoMake YES starts the clip when the screen opens.
@@ -156,13 +166,19 @@ struct MakeView: View {
                 }
                 .fixedSize()
                 Spacer()
-                Button {
-                    onNewClip()
-                } label: {
-                    Label("Make another clip", systemImage: "plus")
+                if let onDone, let clipId = summary.clip.id {
+                    Button("Done") { onDone(clipId) }
+                        .controlSize(.large)
+                        .help("Close and select the new clip in the library")
+                } else {
+                    Button {
+                        onNewClip()
+                    } label: {
+                        Label("Make another clip", systemImage: "plus")
+                    }
+                    .controlSize(.large)
+                    .keyboardShortcut("n", modifiers: .command)
                 }
-                .controlSize(.large)
-                .keyboardShortcut("n", modifiers: .command)
                 if let clipId = summary.clip.id {
                     Button {
                         onShare(clipId)

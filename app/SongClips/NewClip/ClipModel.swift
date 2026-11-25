@@ -14,6 +14,18 @@ struct ClipDraft: Hashable {
     var fadeOut: Double
 }
 
+extension ClipDraft {
+    /// The same part of the same song as a clip in the library, to make it again (issue #23).
+    /// Nil when the clip has no source video, as some clips from the old scripts.
+    init?(remaking summary: ClipSummary) {
+        guard let songId = summary.song.id, let sourceId = summary.clip.sourceId else { return nil }
+        let clip = summary.clip
+        self.init(songId: songId, sourceId: sourceId, title: summary.song.title, artist: summary.song.artist,
+                  startSeconds: clip.startSeconds, lengthSeconds: clip.lengthSeconds,
+                  fadeIn: clip.fadeIn, fadeOut: clip.fadeOut)
+    }
+}
+
 /// State of the Clip screen: the cached song audio, the waveform, the clip window and playback.
 @Observable @MainActor
 final class ClipModel {
