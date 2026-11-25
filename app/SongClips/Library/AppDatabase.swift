@@ -146,9 +146,9 @@ extension AppDatabase {
         }
     }
 
-    /// Inserts a new clip and its renders in one transaction. The render clip IDs are set here.
+    /// Inserts a new clip with its renders and posts in one transaction. Their clip IDs are set here.
     @discardableResult
-    func insertClip(_ clip: Clip, renders: [Render]) throws -> (clip: Clip, renders: [Render]) {
+    func insertClip(_ clip: Clip, renders: [Render], posts: [Post] = []) throws -> (clip: Clip, renders: [Render]) {
         try writer.write { db in
             var clip = clip
             try clip.insert(db)
@@ -157,6 +157,11 @@ extension AppDatabase {
                 render.clipId = clip.id!
                 try render.insert(db)
                 return render
+            }
+            for post in posts {
+                var post = post
+                post.clipId = clip.id!
+                try post.insert(db)
             }
             return (clip, saved)
         }
@@ -230,6 +235,10 @@ extension AppDatabase {
 
     func source(id: Int64) throws -> Source? {
         try writer.read { db in try Source.fetchOne(db, id: id) }
+    }
+
+    func source(youtubeId: String) throws -> Source? {
+        try writer.read { db in try Source.filter(Column("youtubeId") == youtubeId).fetchOne(db) }
     }
 
     /// True when a clip was already imported from this file.
