@@ -8,8 +8,8 @@ struct ShareDraft: Codable, Equatable, Sendable {
     /// Adds the links post (the streaming links) after the caption.
     var addLinks = true
 
-    /// The text of the post: the caption, then the links post when `addLinks` is on.
-    /// All sites get the same text. (Direct posting, issues #14 and #15, will put the links in a reply.)
+    /// The text of a post in the browser: the caption, then the links post when `addLinks` is on.
+    /// A direct post (`ClipThread`) puts the links in a reply instead.
     func text(linksPost: String?) -> String {
         let caption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         guard addLinks, let links = linksPost?.trimmingCharacters(in: .whitespacesAndNewlines), !links.isEmpty else {

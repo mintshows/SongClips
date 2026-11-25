@@ -29,6 +29,7 @@ struct SettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
+            BlueskyAccountSection()
             Section {
                 TextField("Mastodon server", text: $mastodonServer, prompt: Text(MastodonServer.fallback))
             } header: {
@@ -40,8 +41,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
-        .frame(width: 460, height: 380)
+        .frame(width: 480, height: 560)
         .onAppear { access = PHPhotoLibrary.authorizationStatus(for: .readWrite) }
     }
 

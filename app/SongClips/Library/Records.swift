@@ -144,6 +144,11 @@ struct ClipSummary: Decodable, Sendable, Equatable, FetchableRecord {
         posts.filter { $0.platform == site.rawValue }.min { $0.part < $1.part }
     }
 
+    /// The records of all parts of the thread on a site, part 1 first.
+    func posts(on site: SocialSite) -> [Post] {
+        posts.filter { $0.platform == site.rawValue }.sorted { $0.part < $1.part }
+    }
+
     var postState: PostState {
         if posts.contains(where: { $0.status == .failed }) { return .needsAttention }
         let sites = Set(posts.filter { $0.status == .posted || $0.status == .marked }.map(\.platform))
