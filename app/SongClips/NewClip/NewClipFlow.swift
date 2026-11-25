@@ -14,7 +14,7 @@ enum NewClipRoute: Hashable {
     case make(ClipDraft)
 }
 
-/// The New clip steps: Find, Clip, then Make (issue #6). Style (M3) and Share (M2) come later.
+/// The New clip steps: Find, Clip, then Make. Style (M3) and Share (M2) come later.
 struct NewClipFlow: View {
     @Bindable var model: FindModel
     @Binding var path: [NewClipRoute]
@@ -34,9 +34,11 @@ struct NewClipFlow: View {
                         }
                     }
                 case .make(let draft):
-                    ContentUnavailableView(
-                        "Make the clip", systemImage: "film",
-                        description: Text("\(draft.title), \(formatTenths(draft.startSeconds)) for \(Int(draft.lengthSeconds.rounded())) s. Making the video comes in issue #6."))
+                    if let database {
+                        MakeView(draft: draft, database: database) {
+                            path.removeAll()
+                        }
+                    }
                 }
             }
         }

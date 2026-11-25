@@ -146,6 +146,22 @@ extension AppDatabase {
         }
     }
 
+    /// Inserts a new clip and its renders in one transaction. The render clip IDs are set here.
+    @discardableResult
+    func insertClip(_ clip: Clip, renders: [Render]) throws -> (clip: Clip, renders: [Render]) {
+        try writer.write { db in
+            var clip = clip
+            try clip.insert(db)
+            let saved = try renders.map { render in
+                var render = render
+                render.clipId = clip.id!
+                try render.insert(db)
+                return render
+            }
+            return (clip, saved)
+        }
+    }
+
     /// Inserts the post, or replaces the stored one for the same clip, site and part.
     @discardableResult
     func savePost(_ post: Post) throws -> Post {

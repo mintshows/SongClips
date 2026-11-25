@@ -87,7 +87,7 @@ def norm(s: str) -> str:
 
 
 def safe_name(s: str) -> str:
-    return re.sub(r'[\\/:*?"<>|]+', "", s).strip()
+    return re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|]+', " ", s)).strip()
 
 
 # ---------------------------------------------------------------- search
