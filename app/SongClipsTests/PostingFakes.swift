@@ -89,20 +89,22 @@ actor FakePoster: SitePoster {
     }
 }
 
-/// Accounts with fixed names and one fake poster.
+/// Accounts with fixed names and one fake poster for each site.
 @MainActor final class FakeAccounts: PostingAccounts {
     var names: [SocialSite: String]
-    let poster: FakePoster
+    private(set) var posters: [SocialSite: FakePoster] = [:]
+    /// The Bluesky poster.
+    var poster: FakePoster { posters[.bluesky]! }
 
-    init(names: [SocialSite: String] = [.bluesky: "@tester.bsky.social"], poster: FakePoster = FakePoster()) {
+    init(names: [SocialSite: String] = [.bluesky: "@tester.bsky.social"]) {
         self.names = names
-        self.poster = poster
+        for site in SocialSite.allCases { posters[site] = FakePoster(site: site) }
     }
 
     func accountName(for site: SocialSite) -> String? { names[site] }
 
     func poster(for site: SocialSite) throws -> any SitePoster {
-        guard names[site] != nil else { throw NotLoggedIn(site: site) }
+        guard names[site] != nil, let poster = posters[site] else { throw NotLoggedIn(site: site) }
         return poster
     }
 }

@@ -6,7 +6,6 @@ struct SettingsView: View {
     @AppStorage(PhotosSettings.enabledKey) private var photosEnabled = true
     @AppStorage(PhotosSettings.albumNameKey) private var albumName = ""
     @State private var access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-    @AppStorage(MastodonServer.key) private var mastodonServer = ""
 
     var body: some View {
         Form {
@@ -30,26 +29,11 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
             }
             BlueskyAccountSection()
-            Section {
-                TextField("Mastodon server", text: $mastodonServer, prompt: Text(MastodonServer.fallback))
-            } header: {
-                Text("Sites")
-            } footer: {
-                Text(mastodonFooter)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            MastodonAccountSection()
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 560)
+        .frame(width: 480, height: 640)
         .onAppear { access = PHPhotoLibrary.authorizationStatus(for: .readWrite) }
-    }
-
-    private var mastodonFooter: String {
-        if !mastodonServer.isEmpty, MastodonServer.normalized(mastodonServer) == nil {
-            return "This is not a server name. Type a name like mastodon.social."
-        }
-        return "The server of your Mastodon account. The Share screen opens Mastodon there."
     }
 
     private var accessText: String {

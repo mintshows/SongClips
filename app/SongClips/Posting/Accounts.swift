@@ -2,7 +2,7 @@ import Foundation
 
 extension SocialSite {
     /// The sites that the app can post to directly, after a login in Settings.
-    static let directPostingSites: [SocialSite] = [.bluesky]
+    static let directPostingSites: [SocialSite] = [.bluesky, .mastodon]
 
     var supportsDirectPosting: Bool { Self.directPostingSites.contains(self) }
 }
@@ -37,6 +37,7 @@ struct NotLoggedIn: LocalizedError {
     func accountName(for site: SocialSite) -> String? {
         switch site {
         case .bluesky: BlueskyLogin.handle(in: defaults).map { "@\($0)" }
+        case .mastodon: MastodonLogin.accountName(in: defaults)
         default: nil
         }
     }
@@ -47,6 +48,10 @@ struct NotLoggedIn: LocalizedError {
             guard let handle = BlueskyLogin.handle(in: defaults),
                   let password = try secrets.secret(for: BlueskyLogin.passwordAccount) else { throw NotLoggedIn(site: site) }
             return BlueskyPoster(api: BlueskyAPI(http: http), identifier: handle, password: password)
+        case .mastodon:
+            guard let server = MastodonLogin.server(in: defaults),
+                  let token = try secrets.secret(for: MastodonLogin.tokenAccount) else { throw NotLoggedIn(site: site) }
+            return MastodonPoster(api: MastodonAPI(http: http), server: server, token: token)
         default:
             throw NotLoggedIn(site: site)
         }
