@@ -6,10 +6,14 @@ struct MakeView: View {
     @State private var model: MakeModel
     /// Goes back to Find for the next clip.
     var onNewClip: () -> Void
+    /// Opens the Share screen for the made clip.
+    var onShare: (Int64) -> Void
 
-    init(draft: ClipDraft, database: AppDatabase, onNewClip: @escaping () -> Void) {
+    init(draft: ClipDraft, database: AppDatabase, onNewClip: @escaping () -> Void,
+         onShare: @escaping (Int64) -> Void = { _ in }) {
         _model = State(initialValue: MakeModel(draft: draft, database: database))
         self.onNewClip = onNewClip
+        self.onShare = onShare
     }
 
     var body: some View {
@@ -153,9 +157,19 @@ struct MakeView: View {
                 } label: {
                     Label("Make another clip", systemImage: "plus")
                 }
-                .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .keyboardShortcut("n", modifiers: .command)
+                if let clipId = summary.clip.id {
+                    Button {
+                        onShare(clipId)
+                    } label: {
+                        Label("Post to Sites", systemImage: "paperplane")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help("Write the caption and post the clip to Bluesky, Mastodon, X and other sites")
+                }
             }
         }
     }

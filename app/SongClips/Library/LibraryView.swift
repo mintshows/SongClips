@@ -9,6 +9,10 @@ struct LibraryView: View {
 
     @State private var showsDetail = true
     @State private var pendingDelete: ClipSummary?
+    /// The clip on the Share screen (a sheet).
+    @State private var sharingClipId: Int64?
+    @State private var didOpenShareForTest = false
+    @Environment(\.appDatabase) private var database
 
     private let columns = [GridItem(.adaptive(minimum: 170, maximum: 230), spacing: 18)]
 
@@ -59,6 +63,7 @@ struct LibraryView: View {
                 if let summary = model.selected {
                     ClipDetailView(summary: summary, isSavingToPhotos: model.savingToPhotos.contains(summary.clip.id ?? -1),
                                    onSaveToPhotos: { Task { await model.saveToPhotos(summary) } },
+                                   onPostToSites: { sharingClipId = summary.clip.id },
                                    onDelete: { pendingDelete = summary })
                         .id(summary.clip.id)
                 } else {
@@ -68,6 +73,28 @@ struct LibraryView: View {
             }
             .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
         }
+        .sheet(isPresented: Binding(get: { sharingClipId != nil }, set: { if !$0 { sharingClipId = nil } })) {
+            if let clipId = sharingClipId, let database {
+                NavigationStack {
+                    ShareView(clipId: clipId, database: database)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { sharingClipId = nil }
+                            }
+                        }
+                }
+                .frame(minWidth: 940, idealWidth: 1040, minHeight: 640, idealHeight: 720)
+            }
+        }
+        #if DEBUG
+        .task(id: model.selected?.clip.id) {
+            // Test hook: -SCOpenShare YES opens the Share screen for the selected clip.
+            guard UserDefaults.standard.bool(forKey: "SCOpenShare"), !didOpenShareForTest,
+                  let id = model.selected?.clip.id else { return }
+            didOpenShareForTest = true
+            sharingClipId = id
+        }
+        #endif
         .confirmationDialog("Delete this clip?", isPresented: Binding(
             get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }
         ), presenting: pendingDelete) { summary in
@@ -296,6 +323,7 @@ private struct ClipDetailView: View {
     var summary: ClipSummary
     var isSavingToPhotos = false
     var onSaveToPhotos: () -> Void = {}
+    var onPostToSites: () -> Void = {}
     var onDelete: () -> Void
     /// False for the debug picture: ImageRenderer cannot draw a ScrollView.
     var scrolls = true
@@ -350,6 +378,10 @@ private struct ClipDetailView: View {
                 }
 
                 section("Share") {
+                    Button(action: onPostToSites) {
+                        Label("Post to Sites…", systemImage: "paperplane")
+                    }
+                    .help("Write the caption and post the clip to Bluesky, Mastodon, X and other sites")
                     ClipShareButtons(summary: summary)
                 }
 

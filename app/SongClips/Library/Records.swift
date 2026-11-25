@@ -59,6 +59,8 @@ struct Clip: Codable, Sendable, Identifiable, Equatable, FetchableRecord, Mutabl
     var caption: String?
     /// All streaming links found for the song, as ClipLinks JSON. Nil for clips made before issue #48.
     var links: String?
+    /// The Share screen state (caption, sites), as ShareDraft JSON. Nil until the screen is used.
+    var shareDraft: String?
     /// Original file path for clips imported from the old scripts (issue #9).
     var importedFrom: String?
     var createdAt = Date()
@@ -136,6 +138,11 @@ struct ClipSummary: Decodable, Sendable, Equatable, FetchableRecord {
     var source: Source?
     var renders: [Render]
     var posts: [Post]
+
+    /// The record of the first post on a site, if any.
+    func post(on site: SocialSite) -> Post? {
+        posts.filter { $0.platform == site.rawValue }.min { $0.part < $1.part }
+    }
 
     var postState: PostState {
         if posts.contains(where: { $0.status == .failed }) { return .needsAttention }
