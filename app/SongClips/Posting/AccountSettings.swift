@@ -77,3 +77,89 @@ struct BlueskyAccountSection: View {
         }
     }
 }
+
+/// The Mastodon login in Settings: the server, then the login page of that server.
+struct MastodonAccountSection: View {
+    @AppStorage(MastodonServer.key) private var server = ""
+    @AppStorage(MastodonLogin.accountKey) private var account = ""
+    @AppStorage(MastodonLogin.accountServerKey) private var accountServer = ""
+    @State private var isBusy = false
+    @State private var errorMessage: String?
+    @State private var authenticator = WebAuthenticator()
+
+    private var api: MastodonAPI { MastodonAPI(http: URLSessionHTTPClient()) }
+
+    var body: some View {
+        Section {
+            if account.isEmpty || accountServer.isEmpty {
+                TextField("Server", text: $server, prompt: Text(MastodonServer.fallback))
+                HStack {
+                    if let errorMessage {
+                        Text(errorMessage).font(.caption).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    if isBusy { ProgressView().controlSize(.small) }
+                    Button("Log In with Mastodon…") { Task { await logIn() } }
+                        .disabled(isBusy || MastodonServer.normalized(server.isEmpty ? MastodonServer.fallback : server) == nil)
+                }
+            } else {
+                LabeledContent("Account") {
+                    HStack {
+                        Text("@\(account)@\(accountServer)")
+                        Button("Log Out") { Task { await logOut() } }
+                            .disabled(isBusy)
+                    }
+                }
+                if let errorMessage {
+                    Text(errorMessage).font(.caption).foregroundStyle(.orange)
+                }
+            }
+        } header: {
+            HStack(spacing: 6) {
+                SiteIcon(site: .mastodon, size: 14)
+                Text("Mastodon")
+            }
+        } footer: {
+            Text(footer)
+                .font(.caption)
+                .foregroundStyle(server.isEmpty || MastodonServer.normalized(server) != nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+        }
+    }
+
+    private var footer: String {
+        if !account.isEmpty, !accountServer.isEmpty {
+            return "The Share screen posts the clip to this account directly. The access token is in the Keychain."
+        }
+        if !server.isEmpty, MastodonServer.normalized(server) == nil {
+            return "This is not a server name. Type a name like mastodon.social."
+        }
+        return "Log In opens the login page of your server. With a login, the Share screen posts the clip to Mastodon directly. Without one, it opens Mastodon on this server in your browser."
+    }
+
+    private func logIn() async {
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            _ = try await MastodonLogin.logIn(server: server.isEmpty ? MastodonServer.fallback : server, api: api,
+                                              secrets: KeychainStore.app, defaults: .standard,
+                                              authenticate: authenticator.authenticate)
+        } catch where WebAuthenticator.isCancel(error) {
+            // The person closed the login page.
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func logOut() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await MastodonLogin.logOut(api: api, secrets: KeychainStore.app, defaults: .standard)
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}

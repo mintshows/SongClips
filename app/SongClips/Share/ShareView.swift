@@ -39,6 +39,7 @@ struct ShareView: View {
     @State private var model: ShareModel
     @Environment(\.openBrowserTab) private var openBrowserTab
     @AppStorage(BlueskyLogin.handleKey) private var blueskyHandle = ""
+    @AppStorage(MastodonLogin.accountKey) private var mastodonAccount = ""
     @State private var confirmsPost = false
 
     init(clipId: Int64, database: AppDatabase, accounts: (any PostingAccounts)? = nil) {
@@ -83,6 +84,7 @@ struct ShareView: View {
         }
         .onDisappear { model.saveDraft() }
         .onChange(of: blueskyHandle) { model.refreshAccounts() }
+        .onChange(of: mastodonAccount) { model.refreshAccounts() }
     }
 
     // MARK: Caption
@@ -159,7 +161,7 @@ struct ShareView: View {
         let direct = SocialSite.allCases.filter(model.postsDirectly)
         guard !direct.isEmpty else { return "To change the links, edit the links post in the Library." }
         let names = ListFormatter.localizedString(byJoining: direct.map(\.name))
-        return "\(names) gets the links in a reply, with the cover. To change the links, edit the links post in the Library."
+        return "\(names) \(direct.count == 1 ? "gets" : "get") the links in a reply, with the cover. To change the links, edit the links post in the Library."
     }
 
     // MARK: Sites
