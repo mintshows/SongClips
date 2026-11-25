@@ -1,0 +1,83 @@
+import SwiftUI
+
+/// The song waveform with the clip window. Drag the window to move it, or click to start the clip there.
+struct WaveformView: View {
+    var waveform: Waveform
+    var start: Double
+    var length: Double
+    var playhead: Double?
+    var onSetStart: (Double) -> Void
+
+    /// Seconds between the pointer and the clip start, fixed when a drag begins.
+    @State private var dragOffset: Double?
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let height = geo.size.height
+            let total = max(waveform.duration, 0.001)
+            let x = { (t: Double) in CGFloat(t / total) * width }
+
+            ZStack(alignment: .topLeading) {
+                Canvas { context, size in draw(in: &context, size: size) }
+
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.orange.opacity(0.08))
+                    .strokeBorder(Color.orange, lineWidth: 2)
+                    .frame(width: max(4, x(length)), height: height)
+                    .offset(x: x(start))
+                    .allowsHitTesting(false)
+
+                if let playhead {
+                    Rectangle()
+                        .fill(Color.primary)
+                        .frame(width: 2, height: height)
+                        .offset(x: x(playhead) - 1)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let began = Double(value.startLocation.x / width) * total
+                        let now = Double(value.location.x / width) * total
+                        if dragOffset == nil {
+                            dragOffset = (began >= start && began <= start + length) ? began - start : 0
+                        }
+                        onSetStart(now - (dragOffset ?? 0))
+                    }
+                    .onEnded { _ in dragOffset = nil }
+            )
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Clip window")
+        .accessibilityValue("\(formatTime(start)) to \(formatTime(start + length))")
+        .accessibilityAdjustableAction { direction in
+            onSetStart(start + (direction == .increment ? 1 : -1))
+        }
+    }
+
+    private func draw(in context: inout GraphicsContext, size: CGSize) {
+        let levels = waveform.levels
+        guard !levels.isEmpty, waveform.duration > 0 else { return }
+        let barCount = max(1, min(levels.count, Int(size.width / 3)))
+        let barWidth = size.width / CGFloat(barCount)
+        let binsPerBar = Double(levels.count) / Double(barCount)
+
+        for i in 0..<barCount {
+            let lo = Int(Double(i) * binsPerBar)
+            let hi = min(levels.count, max(lo + 1, Int(Double(i + 1) * binsPerBar)))
+            // Squared, so quiet and loud parts look more different. Mastered songs have little range.
+            let level = CGFloat(pow(levels[lo..<hi].max() ?? 0, 2))
+            let barHeight = max(2, level * size.height * 0.92)
+            let time = (Double(i) + 0.5) / Double(barCount) * waveform.duration
+            let inWindow = time >= start && time < start + length
+            let played = playhead.map { inWindow && time <= $0 } ?? false
+            let color: Color = played ? .primary : inWindow ? .orange : .secondary.opacity(0.4)
+            let rect = CGRect(x: CGFloat(i) * barWidth, y: (size.height - barHeight) / 2,
+                              width: max(1, barWidth - 1), height: barHeight)
+            context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(color))
+        }
+    }
+}

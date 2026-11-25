@@ -200,6 +200,14 @@ extension AppDatabase {
         try writer.read { db in try Self.clipSummaries.fetchAll(db) }
     }
 
+    func song(id: Int64) throws -> Song? {
+        try writer.read { db in try Song.fetchOne(db, id: id) }
+    }
+
+    func source(id: Int64) throws -> Source? {
+        try writer.read { db in try Source.fetchOne(db, id: id) }
+    }
+
     /// True when a clip was already imported from this file.
     func isImported(_ path: String) throws -> Bool {
         try writer.read { db in try Clip.filter(Column("importedFrom") == path).fetchCount(db) > 0 }
