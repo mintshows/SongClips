@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import SongClips
 
@@ -164,5 +164,24 @@ struct LinksPostTests {
         let summary = ClipSummary(clip: clip, song: Song(id: 1, artist: "A", title: "S"),
                                   source: nil, renders: [], posts: [])
         #expect(summary.clipLinks.urls == [.spotify: "https://open.spotify.com/track/A"])
+    }
+}
+
+@Suite("Service icons")
+struct ServiceIconTests {
+    @Test func everyBrandIconIsInTheAssetCatalog() {
+        for service in LinkService.allCases {
+            if let name = service.iconAssetName {
+                #expect(NSImage(named: name) != nil, "No asset \(name)")
+            } else {
+                #expect(NSImage(systemSymbolName: service.fallbackSymbol, accessibilityDescription: nil) != nil)
+            }
+        }
+    }
+
+    @Test func onlyServicesWithABrandIconHaveABrandColor() {
+        for service in LinkService.allCases where service.iconAssetName == nil {
+            #expect(service.brandColor == nil)
+        }
     }
 }
