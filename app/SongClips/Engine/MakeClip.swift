@@ -60,10 +60,11 @@ struct MakeClipRequest: Sendable {
     var outputFolder: URL
 
     /// The `songclip.py` arguments. Values use the `--opt=value` form, and names follow `--`,
-    /// so text that starts with "-" cannot become an option.
+    /// so text that starts with "-" cannot become an option. The app finds the streaming links
+    /// itself (`SongLinkFinder`), so the engine does not.
     var arguments: [String] {
         var args = [
-            "--json", "--no-reveal",
+            "--json", "--no-reveal", "--no-links",
             "--outdir=\(outputFolder.path)",
             "--url=\(source.url)",
             "--duration=\(Self.number(lengthSeconds))",
@@ -117,13 +118,27 @@ enum MakeStep: String, CaseIterable, Sendable {
 }
 
 extension EngineAPI {
-    /// Makes the clip files in `request.outputFolder`. Progress steps go to `onStep`.
-    static func makeClip(_ request: MakeClipRequest,
+    /// Makes the clip files in `request.outputFolder`, then finds the streaming links with
+    /// `links`. Progress steps go to `onStep`. When no link source answers, the clip has only
+    /// search links.
+    static func makeClip(_ request: MakeClipRequest, links: SongLinkFinder? = nil,
                          onStep: @escaping @Sendable (MakeStep?, String) -> Void) async throws -> MakeClipResult {
         try FileManager.default.createDirectory(at: request.outputFolder, withIntermediateDirectories: true)
         let data = try await PythonEngine.run(request.arguments) { event in
-            onStep(event.step.flatMap(MakeStep.init(rawValue:)), PythonEngine.plainMessage(event.message))
+            // The engine ends with "done", but the links step comes after it.
+            let step = event.step.flatMap(MakeStep.init(rawValue:))
+            onStep(step == .done ? nil : step, PythonEngine.plainMessage(event.message))
         }
+        var result = try decodeResult(data)
+        onStep(.links, "Finding streaming links…")
+        var finder = links ?? SongLinkFinder.app()
+        finder.log = { onStep(nil, $0) }
+        let query = SongLinkQuery(song: request.song, source: request.source)
+        result.links = try await finder.find(query).engineLinks
+        return result
+    }
+
+    static func decodeResult(_ data: Data) throws -> MakeClipResult {
         let result: MakeClipResult
         do {
             result = try JSONDecoder().decode(MakeClipResult.self, from: data)

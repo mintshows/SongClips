@@ -12,20 +12,27 @@ final class FakeHTTP: HTTPClient, @unchecked Sendable {
     private var log: [URLRequest] = []
     private var replies: [String: [Reply]]
 
-    /// `replies` maps a URL path to the replies, in order. The last reply repeats.
+    /// `replies` maps a URL path to the replies, in order. The last reply repeats. A key can also
+    /// be the host and the path, for example "api.deezer.com/search", when two hosts use the same path.
     init(_ replies: [String: [Reply]]) {
         self.replies = replies
     }
 
     var requests: [URLRequest] { lock.withLock { log } }
 
-    func requests(to path: String) -> [URLRequest] { requests.filter { $0.url?.path() == path } }
+    func requests(to path: String) -> [URLRequest] { requests.filter { Self.keys(for: $0).contains(path) } }
+
+    /// The host and path first, then the path alone.
+    private static func keys(for request: URLRequest) -> [String] {
+        let path = request.url?.path() ?? ""
+        return [(request.url?.host() ?? "") + path, path]
+    }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let reply: Reply = lock.withLock {
             log.append(request)
-            let path = request.url?.path() ?? ""
-            guard var list = replies[path], !list.isEmpty else { return (404, #"{"error":"NotFound","message":"No fake reply"}"#) }
+            guard let path = Self.keys(for: request).first(where: { replies[$0] != nil }),
+                  var list = replies[path], !list.isEmpty else { return (404, #"{"error":"NotFound","message":"No fake reply"}"#) }
             let next = list.count > 1 ? list.removeFirst() : list[0]
             replies[path] = list
             return next

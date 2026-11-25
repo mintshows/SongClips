@@ -30,9 +30,10 @@ struct SettingsView: View {
             }
             BlueskyAccountSection()
             MastodonAccountSection()
+            SpotifySection()
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 640)
+        .frame(width: 480, height: 720)
         .onAppear { access = PHPhotoLibrary.authorizationStatus(for: .readWrite) }
     }
 
@@ -44,6 +45,74 @@ struct SettingsView: View {
         case .restricted: "Not allowed on this Mac"
         case .notDetermined: "Asked when the first clip is saved"
         @unknown default: "Unknown"
+        }
+    }
+}
+
+/// The optional Spotify app for exact Spotify links (issue #18).
+struct SpotifySection: View {
+    @AppStorage(SpotifySettings.clientIdKey) private var savedId = ""
+    @State private var clientId = ""
+    @State private var secret = ""
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Section {
+            if savedId.isEmpty {
+                TextField("Client ID", text: $clientId)
+                SecureField("Client secret", text: $secret)
+                HStack {
+                    if let errorMessage {
+                        Text(errorMessage).font(.caption).foregroundStyle(.orange)
+                    }
+                    Spacer()
+                    Button("Save", action: save)
+                        .disabled(clientId.trimmingCharacters(in: .whitespaces).isEmpty
+                                  || secret.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } else {
+                LabeledContent("Client ID") {
+                    HStack {
+                        Text(savedId).lineLimit(1).truncationMode(.middle)
+                        Button("Remove", action: remove)
+                    }
+                }
+                if let errorMessage {
+                    Text(errorMessage).font(.caption).foregroundStyle(.orange)
+                }
+            }
+        } header: {
+            Text("Spotify links (optional)")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Without a Spotify app, the app finds most Spotify links through MusicBrainz and song.link. With one, the app asks Spotify when MusicBrainz and song.link find no Spotify link. The secret is in the Keychain.")
+                    .foregroundStyle(.secondary)
+                if savedId.isEmpty {
+                    Link("Make a Spotify app", destination: URL(string: "https://developer.spotify.com/dashboard")!)
+                }
+            }
+            .font(.caption)
+        }
+    }
+
+    private func save() {
+        do {
+            try SpotifySettings.save(SpotifyCredentials(clientId: clientId.trimmingCharacters(in: .whitespaces),
+                                                        clientSecret: secret.trimmingCharacters(in: .whitespaces)))
+            clientId = ""
+            secret = ""
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func remove() {
+        do {
+            try SpotifySettings.remove()
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }

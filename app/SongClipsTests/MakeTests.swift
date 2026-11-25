@@ -20,6 +20,7 @@ struct MakeTests {
         let args = request().arguments
         #expect(args.contains("--json"))
         #expect(args.contains("--no-reveal"))
+        #expect(args.contains("--no-links"), "The app finds the links in Swift")
         #expect(args.contains("--outdir=/Library/clips/ABC"))
         #expect(args.contains("--url=https://www.youtube.com/watch?v=V_Ydoe4Q-Gg"))
         #expect(args.contains("--duration=30.00"))

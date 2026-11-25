@@ -185,6 +185,15 @@ extension AppDatabase {
         }
     }
 
+    /// Saves the streaming links found for the clip. The links post text does not change.
+    func updateLinks(clipId: Int64, links: ClipLinks) throws {
+        try writer.write { db in
+            guard var clip = try Clip.fetchOne(db, id: clipId) else { return }
+            clip.links = links.json
+            try clip.update(db)
+        }
+    }
+
     /// Saves the Share screen state of the clip.
     func saveShareDraft(clipId: Int64, draft: ShareDraft) throws {
         try writer.write { db in
