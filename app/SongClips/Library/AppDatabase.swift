@@ -232,6 +232,13 @@ extension AppDatabase {
         _ = try writer.write { db in try Post.deleteOne(db, id: id) }
     }
 
+    /// Removes all post records of the clip on the site. The posts on the site do not change.
+    func deletePosts(clipId: Int64, site: SocialSite) throws {
+        _ = try writer.write { db in
+            try Post.filter(Column("clipId") == clipId && Column("platform") == site.rawValue).deleteAll(db)
+        }
+    }
+
     /// Deletes the clip, its renders and its post records. The caller deletes the files.
     func deleteClip(id: Int64) throws {
         _ = try writer.write { db in try Clip.deleteOne(db, id: id) }

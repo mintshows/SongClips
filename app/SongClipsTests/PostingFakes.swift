@@ -60,6 +60,9 @@ actor FakePoster: SitePoster {
     private(set) var deleted: [RemotePost] = []
     var clipError: Error?
     var replyError: Error?
+    /// When true, a clip post waits after its first step until `release()`.
+    private var holds = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
 
     init(site: SocialSite = .bluesky) {
         self.site = site
@@ -70,8 +73,17 @@ actor FakePoster: SitePoster {
         replyError = reply
     }
 
+    func hold() { holds = true }
+
+    func release() {
+        holds = false
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+
     func postClip(_ thread: ClipThread, progress: @escaping @MainActor @Sendable (String) -> Void) async throws -> RemotePost {
         await progress("Uploading the video…")
+        if holds { await withCheckedContinuation { waiting.append($0) } }
         if let clipError { throw clipError }
         clips.append(thread)
         return RemotePost(url: "https://example.test/post/1", ids: ["uri": "at://did:plc:test/app.bsky.feed.post/1", "cid": "c1"])

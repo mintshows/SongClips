@@ -61,7 +61,7 @@ struct LibraryView: View {
         .inspector(isPresented: $showsDetail) {
             Group {
                 if let summary = model.selected {
-                    ClipDetailView(summary: summary, isSavingToPhotos: model.savingToPhotos.contains(summary.clip.id ?? -1),
+                    ClipDetailView(summary: summary, library: model, isSavingToPhotos: model.savingToPhotos.contains(summary.clip.id ?? -1),
                                    onSaveToPhotos: { Task { await model.saveToPhotos(summary) } },
                                    onPostToSites: { sharingClipId = summary.clip.id },
                                    onDelete: { pendingDelete = summary })
@@ -76,7 +76,7 @@ struct LibraryView: View {
         .sheet(isPresented: Binding(get: { sharingClipId != nil }, set: { if !$0 { sharingClipId = nil } })) {
             if let clipId = sharingClipId, let database {
                 NavigationStack {
-                    ShareView(clipId: clipId, database: database)
+                    ShareView(clipId: clipId, database: database, posting: model.posting)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("Done") { sharingClipId = nil }
@@ -154,7 +154,8 @@ struct LibraryView: View {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 22) {
                     ForEach(model.visible, id: \.clip.id) { summary in
-                        ClipCard(summary: summary, isSelected: summary.clip.id == model.selectedClipID)
+                        ClipCard(summary: summary, isSelected: summary.clip.id == model.selectedClipID,
+                                 isPosting: model.posting.isWorking(clipId: summary.clip.id ?? -1))
                             .onTapGesture(count: 2) { reveal(summary) }
                             .onTapGesture { model.selectedClipID = summary.clip.id }
                             .contextMenu { menu(for: summary) }
@@ -171,6 +172,12 @@ struct LibraryView: View {
         ClipShareMenuItems(summary: summary)
         Divider()
         Button("Save to Photos") { Task { await model.saveToPhotos(summary) } }
+        let retry = model.retrySites(summary)
+        if !retry.isEmpty {
+            Button(retry.count == 1 ? "Retry the \(retry[0].name) Post" : "Retry \(retry.count) Posts") {
+                Task { await model.retryAll(summary) }
+            }
+        }
         if let caption = summary.clip.caption, !caption.isEmpty {
             Button("Copy the links post") { copy(caption) }
         }
@@ -212,6 +219,7 @@ struct ClipCover: View {
 private struct ClipCard: View {
     var summary: ClipSummary
     var isSelected: Bool
+    var isPosting = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -235,7 +243,7 @@ private struct ClipCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.song.title).font(.headline).lineLimit(1)
                 Text(summary.song.artist).foregroundStyle(.secondary).lineLimit(1)
-                PostStateLabel(summary: summary)
+                PostStateLabel(summary: summary, isPosting: isPosting)
                     .font(.caption)
             }
         }
@@ -247,11 +255,13 @@ private struct ClipCard: View {
 
 struct PostStateLabel: View {
     var summary: ClipSummary
+    /// True while the app posts or deletes a post of the clip.
+    var isPosting = false
 
     var body: some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 7, height: 7)
-            Text(summary.postStateText)
+            Text(isPosting ? "Posting…" : summary.postStateText)
             Text("· \(summary.clip.createdAt.formatted(.relative(presentation: .named)))")
                 .foregroundStyle(.tertiary)
         }
@@ -259,7 +269,8 @@ struct PostStateLabel: View {
     }
 
     private var color: Color {
-        switch summary.postState {
+        if isPosting { return .accentColor }
+        return switch summary.postState {
         case .notPosted: .gray
         case .posted: .green
         case .needsAttention: .orange
@@ -321,6 +332,8 @@ func debugSnapshotDetail(_ summary: ClipSummary) {
 
 private struct ClipDetailView: View {
     var summary: ClipSummary
+    /// Nil in the debug picture.
+    var library: LibraryModel?
     var isSavingToPhotos = false
     var onSaveToPhotos: () -> Void = {}
     var onPostToSites: () -> Void = {}
@@ -355,19 +368,7 @@ private struct ClipDetailView: View {
                 }
 
                 section("Posts") {
-                    if summary.posts.isEmpty {
-                        Text("Not posted yet.").foregroundStyle(.secondary)
-                    } else {
-                        ForEach(summary.posts) { post in
-                            HStack {
-                                Text(post.platform.capitalized)
-                                if post.part > 1 { Text("part \(post.part)").foregroundStyle(.secondary) }
-                                Spacer()
-                                Text(post.status.rawValue.capitalized)
-                                    .foregroundStyle(post.status == .failed ? .orange : .secondary)
-                            }
-                        }
-                    }
+                    PostHistoryList(summary: summary, library: library, onOpenShare: onPostToSites)
                 }
 
                 if summary.clip.caption?.isEmpty == false || !summary.clipLinks.urls.isEmpty {

@@ -29,4 +29,6 @@ struct SongClipsApp: App {
 
 extension EnvironmentValues {
     @Entry var appDatabase: AppDatabase? = nil
+    /// The one posting center of the app, so all screens show the posts that go out now.
+    @Entry var postingCenter: PostingCenter? = nil
 }

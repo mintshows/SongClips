@@ -24,12 +24,15 @@ struct ContentView: View {
     @State private var findModel = FindModel()
     @State private var newClipPath: [NewClipRoute] = []
     @State private var library: LibraryModel
+    @State private var posting: PostingCenter
     @State private var browser: BrowserModel
     @Environment(\.openSettings) private var openSettings
 
     init(database: AppDatabase) {
         self.database = database
-        _library = State(initialValue: LibraryModel(database: database))
+        let posting = PostingCenter(database: database, accounts: AppAccounts())
+        _posting = State(initialValue: posting)
+        _library = State(initialValue: LibraryModel(database: database, posting: posting))
         _browser = State(initialValue: BrowserModel(database: database))
     }
 
@@ -58,6 +61,7 @@ struct ContentView: View {
             browser.open(site, url: url, clipId: clipId, summaries: library.summaries)
             selection = .browser
         })
+        .environment(\.postingCenter, posting)
         .navigationTitle(AppInfo.name)
         .tint(.orange)
         .task { await library.observe() }

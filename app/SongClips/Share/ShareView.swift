@@ -42,8 +42,9 @@ struct ShareView: View {
     @AppStorage(MastodonLogin.accountKey) private var mastodonAccount = ""
     @State private var confirmsPost = false
 
-    init(clipId: Int64, database: AppDatabase, accounts: (any PostingAccounts)? = nil) {
-        _model = State(initialValue: ShareModel(clipId: clipId, database: database, accounts: accounts))
+    /// `posting` is the center of the app, so the Library shows the posts that go out from here.
+    init(clipId: Int64, database: AppDatabase, posting: PostingCenter? = nil) {
+        _model = State(initialValue: ShareModel(clipId: clipId, database: database, posting: posting))
     }
 
     var body: some View {
@@ -314,30 +315,11 @@ private struct SiteRow: View {
     }
 
     @ViewBuilder private var status: some View {
-        let parts = model.summary?.posts(on: site) ?? []
         if let step = model.working[site] {
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text(step).font(.callout).foregroundStyle(.secondary)
-            }
-        } else if let reply = parts.first(where: { $0.part == 2 }), reply.status == .failed,
-                  parts.first?.status == .posted {
-            Label("Reply failed", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-                .help((reply.error ?? "The reply failed.") + " Post Now sends the reply only.")
-        } else if let post = model.post(on: site) {
-            switch post.status {
-            case .posted, .marked:
-                Label("Posted", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                    .help(post.postedAt.map { "Posted \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Posted")
-            case .pending:
-                Label("Not finished", systemImage: "clock").foregroundStyle(.secondary)
-            case .failed:
-                Label("Failed", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .help(post.error ?? "The post failed.")
-            }
+            PostStepLabel(step: step)
+        } else if let status = model.summary?.postStatus(on: site) {
+            PostStatusLabel(status: status, site: site)
+                .font(.callout)
         } else if model.opened.contains(site) {
             Text("Opened").font(.callout).foregroundStyle(.secondary)
         }

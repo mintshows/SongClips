@@ -49,9 +49,12 @@ final class LibraryModel {
     var selectedClipID: Int64?
 
     private let database: AppDatabase
+    /// Runs the direct posts. The Share screen uses the same center.
+    let posting: PostingCenter
 
-    init(database: AppDatabase) {
+    init(database: AppDatabase, posting: PostingCenter? = nil) {
         self.database = database
+        self.posting = posting ?? PostingCenter(database: database, accounts: AppAccounts())
     }
 
     var visible: [ClipSummary] {
@@ -133,6 +136,65 @@ final class LibraryModel {
             notice = Notice(text: "“\(summary.song.title)”: \(outcome.message)", systemImage: "photo.on.rectangle.angled")
         } catch {
             errorMessage = "“\(summary.song.title)” was not added to Photos: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Post history (issue #17)
+
+    /// The account of the app on the site, or nil when the app does not post there directly.
+    func accountName(for site: SocialSite) -> String? { posting.accounts.accountName(for: site) }
+
+    /// True when a new try must start on the Share screen: the clip post did not go out, and the
+    /// library has no caption for it.
+    func needsShareScreen(_ summary: ClipSummary, on site: SocialSite) -> Bool {
+        !summary.isClipPosted(on: site) && summary.clip.shareDraft == nil
+    }
+
+    /// The sites with a failed or unfinished post that the app can try again from the Library.
+    func retrySites(_ summary: ClipSummary) -> [SocialSite] {
+        summary.sitesNeedingAttention.filter { accountName(for: $0) != nil && !needsShareScreen(summary, on: $0) }
+    }
+
+    /// Posts again the parts of the thread that are not on the site. When the clip post is on
+    /// the site, only the reply goes out. The caption is the one saved on the Share screen.
+    func retry(_ summary: ClipSummary, on site: SocialSite, defaults: UserDefaults = .standard) async {
+        guard let id = summary.clip.id else { return }
+        let share = ShareModel(clipId: id, database: database, defaults: defaults, posting: posting)
+        if share.isTooLong(on: site) {
+            errorMessage = "The text is too long for \(site.name). Change it on the Share screen, then post again."
+            return
+        }
+        await share.post(on: site)
+        if let error = share.errorMessage {
+            errorMessage = error
+        } else {
+            notice = Notice(text: "“\(summary.song.title)” is posted to \(site.name).", systemImage: "paperplane")
+        }
+    }
+
+    /// Tries again each site in `retrySites`, one after the other.
+    func retryAll(_ summary: ClipSummary) async {
+        for site in retrySites(summary) { await retry(summary, on: site) }
+    }
+
+    /// Deletes the clip post and its reply on the site, then removes the records.
+    func deletePosts(_ summary: ClipSummary, on site: SocialSite) async {
+        guard let id = summary.clip.id else { return }
+        do {
+            try await posting.delete(clipId: id, on: site)
+            notice = Notice(text: "The \(site.name) post of “\(summary.song.title)” is deleted.", systemImage: "trash")
+        } catch {
+            errorMessage = "\(site.name): the post was not deleted. \(error.localizedDescription)"
+        }
+    }
+
+    /// Removes the records of the clip on the site. The posts on the site do not change.
+    func removeHistory(_ summary: ClipSummary, on site: SocialSite) {
+        guard let id = summary.clip.id else { return }
+        do {
+            try database.deletePosts(clipId: id, site: site)
+        } catch {
+            errorMessage = "The post record was not removed: \(error.localizedDescription)"
         }
     }
 
