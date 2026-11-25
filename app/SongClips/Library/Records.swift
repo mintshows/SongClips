@@ -168,4 +168,15 @@ struct ClipSummary: Decodable, Sendable, Equatable, FetchableRecord {
         }
         return object["format"] as? String ?? render(.video)?.format
     }
+
+    /// The look of the clip. Clips made before issue #20 have only a format, so they get the
+    /// default look in that format.
+    var style: ClipStyle {
+        ClipStyle(json: clip.look) ?? ClipStyle(format: format.flatMap(ClipFormat.init(rawValue:)) ?? .vertical)
+    }
+
+    /// Width divided by height of the video, 9:16 when it is not known.
+    var aspectRatio: CGFloat {
+        format.flatMap(ClipFormat.init(rawValue:))?.aspectRatio ?? 9.0 / 16.0
+    }
 }

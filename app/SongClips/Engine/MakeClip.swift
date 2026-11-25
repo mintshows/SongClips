@@ -1,28 +1,49 @@
 import AppKit
 import Foundation
 
-/// The video shapes the engine can make. M3 adds more through templates.
+/// The video shapes the app can make (issue #20 adds 4:5 and 16:9).
 enum ClipFormat: String, CaseIterable, Identifiable, Sendable, Codable {
     /// 1080 × 1920, for Reels, Shorts, TikTok and Stories.
     case vertical = "9:16"
+    /// 1080 × 1350, for the Instagram and Facebook feeds.
+    case portrait = "4:5"
     /// 1080 × 1080, for feeds.
     case square = "1:1"
+    /// 1920 × 1080, for X, YouTube and desktop screens.
+    case landscape = "16:9"
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .vertical: "Vertical 9:16"
+        case .portrait: "Portrait 4:5"
         case .square: "Square 1:1"
+        case .landscape: "Wide 16:9"
+        }
+    }
+
+    /// Where the format works best.
+    var hint: String {
+        switch self {
+        case .vertical: "Reels, TikTok, Shorts, Stories"
+        case .portrait: "Instagram and Facebook feed"
+        case .square: "Square, works everywhere"
+        case .landscape: "X, YouTube, desktop"
         }
     }
 
     var size: (width: Int, height: Int) {
         switch self {
         case .vertical: (1080, 1920)
+        case .portrait: (1080, 1350)
         case .square: (1080, 1080)
+        case .landscape: (1920, 1080)
         }
     }
+
+    /// Width divided by height.
+    var aspectRatio: CGFloat { CGFloat(size.width) / CGFloat(size.height) }
 }
 
 /// The JSON that `songclip.py --json` prints after it makes a clip.
@@ -56,7 +77,7 @@ struct MakeClipRequest: Sendable {
     var lengthSeconds: Double
     var fadeIn: Double
     var fadeOut: Double
-    var format: ClipFormat
+    var style: ClipStyle
     /// The cached song audio. Without it the engine downloads the part again.
     var audioFile: URL?
     /// The clip folder in the library (clips/<uuid>/).
@@ -76,7 +97,6 @@ struct MakeClipRequest: Sendable {
         if fadeIn > 0 { args.append("--fade-in=\(Self.number(fadeIn))") }
         if fadeOut > 0 { args.append("--fade-out=\(Self.number(fadeOut))") }
         if let album = song.album, !album.isEmpty { args.append("--album=\(album)") }
-        if format == .square { args.append("--square") }
         args += ["--", song.artist, song.title, Self.number(startSeconds)]
         return args
     }
@@ -152,8 +172,8 @@ extension EngineAPI {
         let audio = URL(filePath: audioPath)
         defer { try? FileManager.default.removeItem(at: audio) }
         onMessage("Rendering the video…")
-        let frame = try await stillFrame(cover: result.cover.map { URL(filePath: $0) }, request: request)
-        let seconds = try await ClipRenderer.render(still: frame, audio: audio, to: URL(filePath: result.output)) { part in
+        let scene = try await scene(cover: result.cover.map { URL(filePath: $0) }, request: request)
+        let seconds = try await ClipRenderer.render(scene, audio: audio, to: URL(filePath: result.output)) { part in
             onMessage("Rendering the video… \(Int((part * 100).rounded())) %")
         }
         guard FileManager.default.fileExists(atPath: result.output) else {
@@ -162,13 +182,13 @@ extension EngineAPI {
         return (seconds * 100).rounded() / 100
     }
 
-    @MainActor private static func stillFrame(cover: URL?, request: MakeClipRequest) throws -> ClipRenderer.Frame {
+    @MainActor private static func scene(cover: URL?, request: MakeClipRequest) throws -> ClipRenderer.Scene {
         let art = cover.flatMap { NSImage(contentsOf: $0) }
-        guard let image = ClipFrame.image(art: art, artist: request.song.artist, title: request.song.title,
-                                          format: request.format) else {
+        let content = ClipContent(art: art, artist: request.song.artist, title: request.song.title)
+        guard let scene = ClipFrame.scene(content, style: request.style) else {
             throw EngineError(message: "The frame of the video could not be drawn.")
         }
-        return ClipRenderer.Frame(image: image)
+        return scene
     }
 
     static func decodeResult(_ data: Data) throws -> MakeClipResult {
@@ -195,7 +215,7 @@ enum MadeClip {
                         selection: Set<LinkService> = LinksPostDefaults.selection(),
                         supportFolder: URL = AppInfo.supportFolder,
                         fileSize: (URL) -> Int64? = Self.fileSize) -> (clip: Clip, renders: [Render]) {
-        let look = try? String(data: JSONEncoder().encode(["format": request.format.rawValue]), encoding: .utf8)
+        let look = request.style.json
         let clipLinks = result.links.map(ClipLinks.init(engineLinks:))
         let caption = clipLinks.map {
             LinksPost.make(artist: request.song.artist, title: request.song.title, links: $0, selected: selection)
@@ -217,8 +237,9 @@ enum MadeClip {
 
         let renders = files.compactMap { kind, url -> Render? in
             guard let path = libraryPath(for: url, in: supportFolder), let bytes = fileSize(url) else { return nil }
-            let size = kind == .video ? request.format.size : nil
-            return Render(clipId: 0, kind: kind, format: kind == .video ? request.format.rawValue : nil,
+            let format = request.style.format
+            let size = kind == .video ? format.size : nil
+            return Render(clipId: 0, kind: kind, format: kind == .video ? format.rawValue : nil,
                           path: path, width: size?.width, height: size?.height, bytes: bytes)
         }
         return (clip, renders)

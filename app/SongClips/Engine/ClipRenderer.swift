@@ -16,13 +16,74 @@ enum ClipRenderer {
         var image: CGImage
     }
 
+    /// The parts of a video: a still image, and the parts that move over it. CGImage does not
+    /// change after it is made, so the scene is safe to send to another task.
+    struct Scene: @unchecked Sendable {
+        /// A record that turns. Rects are in pixels from the top left of the frame.
+        struct Record {
+            var disc: CGImage
+            /// Light on the record that does not turn.
+            var sheen: CGImage
+            var rect: CGRect
+            var secondsPerTurn: Double
+        }
+
+        /// A bar along the bottom that grows from the left while the clip plays.
+        struct Bar {
+            var rect: CGRect
+            var color: CGColor
+        }
+
+        var still: CGImage
+        var record: Record?
+        var bar: Bar?
+
+        init(still: CGImage, record: Record? = nil, bar: Bar? = nil) {
+            self.still = still
+            self.record = record
+            self.bar = bar
+        }
+
+        /// True when all frames are the same.
+        var isStill: Bool { record == nil && bar == nil }
+
+        /// Draws the frame at `seconds` from the start. `part` is the part of the clip that played.
+        func draw(in context: CGContext, seconds: Double, part: Double) {
+            let width = CGFloat(still.width), height = CGFloat(still.height)
+            context.draw(still, in: CGRect(x: 0, y: 0, width: width, height: height))
+            if let record {
+                // CGContext counts y from the bottom, and a positive angle turns to the left.
+                let rect = CGRect(x: record.rect.minX, y: height - record.rect.maxY, width: record.rect.width, height: record.rect.height)
+                context.saveGState()
+                context.interpolationQuality = .high
+                context.translateBy(x: rect.midX, y: rect.midY)
+                context.rotate(by: -seconds / record.secondsPerTurn * 2 * .pi)
+                context.draw(record.disc, in: CGRect(x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height))
+                context.restoreGState()
+                context.draw(record.sheen, in: rect)
+            }
+            if let bar {
+                context.setFillColor(bar.color)
+                context.fill(CGRect(x: bar.rect.minX, y: height - bar.rect.maxY,
+                                    width: bar.rect.width * min(max(part, 0), 1), height: bar.rect.height))
+            }
+        }
+    }
+
     static let framesPerSecond: Int32 = 30
 
     /// Writes `output` from one still frame and the audio file. The video is as long as the audio.
     /// Returns the length in seconds.
     static func render(still frame: Frame, audio: URL, to output: URL,
                        progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Double {
-        let width = frame.image.width, height = frame.image.height
+        try await render(Scene(still: frame.image), audio: audio, to: output, progress: progress)
+    }
+
+    /// Writes `output` from the scene and the audio file. The video is as long as the audio.
+    /// Returns the length in seconds.
+    static func render(_ scene: Scene, audio: URL, to output: URL,
+                       progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Double {
+        let width = scene.still.width, height = scene.still.height
         let asset = AVURLAsset(url: audio)
         let duration = try await asset.load(.duration)
         guard duration.seconds > 0, let audioTrack = try await asset.loadTracks(withMediaType: .audio).first else {
@@ -53,7 +114,8 @@ enum ClipRenderer {
         let samples = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
         reader.add(samples)
 
-        let pixels = try pixelBuffer(from: frame.image)
+        // A still video uses one buffer for all frames.
+        let stillPixels = scene.isStill ? try pixelBuffer(from: scene.still) : nil
         let frameCount = Int((duration.seconds * Double(framesPerSecond)).rounded(.up))
 
         guard writer.startWriting() else { throw Failed(reason: writer.error?.localizedDescription ?? "the writer did not start.") }
@@ -73,6 +135,7 @@ enum ClipRenderer {
             var wrote = false
             if nextFrame < frameCount && video.isReadyForMoreMediaData {
                 let time = CMTime(value: CMTimeValue(nextFrame), timescale: framesPerSecond)
+                let pixels = try stillPixels ?? movingFrame(scene, at: time.seconds, of: duration.seconds, pool: adaptor.pixelBufferPool)
                 guard adaptor.append(pixels, withPresentationTime: time) else {
                     throw Failed(reason: writer.error?.localizedDescription ?? "a frame was not written.")
                 }
@@ -135,15 +198,32 @@ enum ClipRenderer {
         ] as CFDictionary
         guard CVPixelBufferCreate(nil, image.width, image.height, kCVPixelFormatType_32BGRA, attributes, &buffer) == kCVReturnSuccess,
               let buffer else { throw Failed(reason: "no memory for a frame.") }
+        try draw(into: buffer) { context in
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return buffer
+    }
+
+    /// One frame of a scene with moving parts, in a buffer from the pool of the writer.
+    static func movingFrame(_ scene: Scene, at seconds: Double, of duration: Double, pool: CVPixelBufferPool?) throws -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        guard let pool, CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess, let buffer else {
+            throw Failed(reason: "no memory for a frame.")
+        }
+        try draw(into: buffer) { scene.draw(in: $0, seconds: seconds, part: seconds / max(duration, 0.001)) }
+        return buffer
+    }
+
+    /// Draws into a BGRA buffer with a CGContext in sRGB.
+    private static func draw(into buffer: CVPixelBuffer, _ body: (CGContext) -> Void) throws {
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         guard let context = CGContext(
-            data: CVPixelBufferGetBaseAddress(buffer), width: image.width, height: image.height, bitsPerComponent: 8,
-            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            data: CVPixelBufferGetBaseAddress(buffer), width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer),
+            bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) else { throw Failed(reason: "the frame could not be drawn.") }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        body(context)
         CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, CGColorSpace(name: CGColorSpace.sRGB)!, .shouldPropagate)
-        return buffer
     }
 }

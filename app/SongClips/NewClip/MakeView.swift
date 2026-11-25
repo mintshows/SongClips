@@ -95,30 +95,14 @@ struct MakeView: View {
     // MARK: Phases
 
     private var choosing: some View {
-        HStack(alignment: .top, spacing: 28) {
-            ClipFramePreview(art: previewArt, artist: model.draft.artist, title: model.draft.title,
-                             format: model.format, height: 360)
-                .animation(.default, value: model.format)
-            Form {
-                Picker("Format", selection: $model.format) {
-                    ForEach(ClipFormat.allCases) { format in
-                        Text(format.label).tag(format)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-                Text("The video shows the album art with the song title and artist. Styles and lyrics come later.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+        StyleView(style: $model.style,
+                  content: ClipContent(art: previewArt, artist: model.draft.artist, title: model.draft.title),
+                  seconds: model.draft.lengthSeconds)
+            .task(id: model.song?.artworkURL) {
+                guard let url = model.song?.artworkURL.flatMap(URL.init(string:)),
+                      let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+                previewArt = NSImage(data: data)
             }
-            .formStyle(.grouped)
-            .frame(maxWidth: 400)
-        }
-        .padding(24)
-        .task(id: model.song?.artworkURL) {
-            guard let url = model.song?.artworkURL.flatMap(URL.init(string:)),
-                  let (data, _) = try? await URLSession.shared.data(from: url) else { return }
-            previewArt = NSImage(data: data)
-        }
     }
 
     private var making: some View {

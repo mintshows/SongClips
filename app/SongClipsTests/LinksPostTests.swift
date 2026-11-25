@@ -130,7 +130,7 @@ struct LinksPostTests {
         let song = Song(id: 7, artist: "Khruangbin", title: "Maria También")
         let source = Source(id: 3, songId: 7, youtubeId: "X", url: "https://youtu.be/X", title: "t")
         let request = MakeClipRequest(song: song, source: source, startSeconds: 0, lengthSeconds: 30,
-                                      fadeIn: 0, fadeOut: 0, format: .vertical, audioFile: nil,
+                                      fadeIn: 0, fadeOut: 0, style: ClipStyle(), audioFile: nil,
                                       outputFolder: folder)
         let engine = EngineLinks(links: ["spotify": "https://open.spotify.com/track/M",
                                          "bandcamp": "https://khruangbin.bandcamp.com/track/maria"])
