@@ -207,6 +207,7 @@ extension AppDatabase {
     /// Newest first.
     static let clipSummaries = Clip
         .including(required: Clip.song)
+        .including(optional: Clip.source)
         .including(all: Clip.renders)
         .including(all: Clip.posts)
         .order(Column("createdAt").desc, Column("id").desc)
@@ -214,6 +215,13 @@ extension AppDatabase {
 
     func clipSummaries() throws -> [ClipSummary] {
         try writer.read { db in try Self.clipSummaries.fetchAll(db) }
+    }
+
+    /// The clip summaries now, then again after each change to the library.
+    func observeClipSummaries() -> AsyncValueObservation<[ClipSummary]> {
+        ValueObservation
+            .tracking { db in try Self.clipSummaries.fetchAll(db) }
+            .values(in: writer)
     }
 
     func song(id: Int64) throws -> Song? {
