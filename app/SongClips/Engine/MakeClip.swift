@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// The video shapes the engine can make. M3 adds more through templates.
@@ -26,8 +27,10 @@ enum ClipFormat: String, CaseIterable, Identifiable, Sendable, Codable {
 
 /// The JSON that `songclip.py --json` prints after it makes a clip.
 struct MakeClipResult: Decodable, Sendable, Equatable {
-    /// Absolute path of the MP4.
+    /// Absolute path of the MP4. With `--no-video`, the app writes this file after the engine.
     var output: String
+    /// Absolute path of the AAC audio clip, with `--no-video`. The app deletes it after the render.
+    var audio: String?
     /// Absolute path of the cover JPEG.
     var cover: String?
     /// The links post text, when the links lookup worked.
@@ -40,7 +43,7 @@ struct MakeClipResult: Decodable, Sendable, Equatable {
     var links: EngineLinks?
 
     enum CodingKeys: String, CodingKey {
-        case output, cover, seconds, artwork, links
+        case output, audio, cover, seconds, artwork, links
         case shareText = "share_text"
     }
 }
@@ -60,11 +63,11 @@ struct MakeClipRequest: Sendable {
     var outputFolder: URL
 
     /// The `songclip.py` arguments. Values use the `--opt=value` form, and names follow `--`,
-    /// so text that starts with "-" cannot become an option. The app finds the streaming links
-    /// itself (`SongLinkFinder`), so the engine does not.
+    /// so text that starts with "-" cannot become an option. The app renders the video
+    /// (`ClipRenderer`) and finds the streaming links (`SongLinkFinder`), so the engine does not.
     var arguments: [String] {
         var args = [
-            "--json", "--no-reveal", "--no-links",
+            "--json", "--no-reveal", "--no-links", "--no-video",
             "--outdir=\(outputFolder.path)",
             "--url=\(source.url)",
             "--duration=\(Self.number(lengthSeconds))",
@@ -130,12 +133,42 @@ extension EngineAPI {
             onStep(step == .done ? nil : step, PythonEngine.plainMessage(event.message))
         }
         var result = try decodeResult(data)
+        result.seconds = try await renderVideo(request, result: result) { onStep(.render, $0) }
         onStep(.links, "Finding streaming links…")
         var finder = links ?? SongLinkFinder.app()
         finder.log = { onStep(nil, $0) }
         let query = SongLinkQuery(song: request.song, source: request.source)
         result.links = try await finder.find(query).engineLinks
         return result
+    }
+
+    /// Draws the frame from the cover, then writes the MP4 with the audio clip of the engine.
+    /// The audio file is deleted after. Returns the length of the video.
+    static func renderVideo(_ request: MakeClipRequest, result: MakeClipResult,
+                            onMessage: @escaping @Sendable (String) -> Void) async throws -> Double {
+        guard let audioPath = result.audio else {
+            throw EngineError(message: "The engine finished, but it gave no audio for the video.")
+        }
+        let audio = URL(filePath: audioPath)
+        defer { try? FileManager.default.removeItem(at: audio) }
+        onMessage("Rendering the video…")
+        let frame = try await stillFrame(cover: result.cover.map { URL(filePath: $0) }, request: request)
+        let seconds = try await ClipRenderer.render(still: frame, audio: audio, to: URL(filePath: result.output)) { part in
+            onMessage("Rendering the video… \(Int((part * 100).rounded())) %")
+        }
+        guard FileManager.default.fileExists(atPath: result.output) else {
+            throw EngineError(message: "The video file is missing after the render.")
+        }
+        return (seconds * 100).rounded() / 100
+    }
+
+    @MainActor private static func stillFrame(cover: URL?, request: MakeClipRequest) throws -> ClipRenderer.Frame {
+        let art = cover.flatMap { NSImage(contentsOf: $0) }
+        guard let image = ClipFrame.image(art: art, artist: request.song.artist, title: request.song.title,
+                                          format: request.format) else {
+            throw EngineError(message: "The frame of the video could not be drawn.")
+        }
+        return ClipRenderer.Frame(image: image)
     }
 
     static func decodeResult(_ data: Data) throws -> MakeClipResult {
@@ -145,8 +178,8 @@ extension EngineAPI {
         } catch {
             throw EngineError(message: "The engine finished, but its result was not readable.")
         }
-        guard FileManager.default.fileExists(atPath: result.output) else {
-            throw EngineError(message: "The engine finished, but the video file is missing.")
+        guard FileManager.default.fileExists(atPath: result.audio ?? result.output) else {
+            throw EngineError(message: "The engine finished, but its file is missing.")
         }
         return result
     }

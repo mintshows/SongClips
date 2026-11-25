@@ -461,6 +461,8 @@ def main() -> int:
     ap.add_argument("--no-reveal", action="store_true", help="don't copy/reveal in Finder")
     ap.add_argument("--json", action="store_true", help="print result as JSON on stdout")
     ap.add_argument("--no-links", action="store_true", help="skip streaming-link lookup")
+    ap.add_argument("--no-video", action="store_true",
+                    help="save the cover and the audio clip (.m4a), but not the video (the app renders it)")
     ap.add_argument("--search-songs", metavar="TEXT", help="print iTunes song matches as JSON and exit")
     ap.add_argument("--sources", action="store_true",
                     help='with "Artist" "Song": print ranked YouTube sources as JSON and exit')
@@ -593,12 +595,16 @@ def main() -> int:
             log("no artwork found"); return 1
         log(f"  using {src}")
         result["artwork"] = src
-        frame = tmp / "frame.jpg"
-        render_frame(art, a.artist, a.song, frame, a.square)
         save_cover(art, out.with_suffix(".jpg"))
         result["cover"] = str(out.with_suffix(".jpg"))
-        progress("render", "🎬 rendering video …")
-        make_video(frame, audio, out)
+        if a.no_video:
+            shutil.copyfile(audio, out.with_suffix(".m4a"))
+            result["audio"] = str(out.with_suffix(".m4a"))
+        else:
+            frame = tmp / "frame.jpg"
+            render_frame(art, a.artist, a.song, frame, a.square)
+            progress("render", "🎬 rendering video …")
+            make_video(frame, audio, out)
 
     result["output"] = str(out)
     if not a.no_links:
@@ -616,9 +622,10 @@ def main() -> int:
             log("\n" + text + "\n")
         except Exception as ex:  # noqa: BLE001
             log(f"  link lookup failed: {ex}")
-    result["seconds"] = round(probe_duration(out), 2)
-    progress("done", f"✅ {out}  ({result['seconds']}s, {out.stat().st_size / 1e6:.1f} MB)")
-    if not a.no_reveal:
+    made = Path(result.get("audio") or out)
+    result["seconds"] = round(probe_duration(made), 2)
+    progress("done", f"✅ {made}  ({result['seconds']}s, {made.stat().st_size / 1e6:.1f} MB)")
+    if not a.no_reveal and not a.no_video:
         copy_file_to_clipboard(out); reveal(out)
         log("📋 copied to clipboard and revealed in Finder")
     if a.json:
