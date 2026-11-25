@@ -17,8 +17,8 @@ struct LibraryView: View {
             if let message = model.errorMessage {
                 ErrorBanner(message: message) { model.dismissError() }
             }
-            if let message = model.importMessage {
-                InfoBanner(message: message, systemImage: "icloud.and.arrow.down") { model.dismissImportMessage() }
+            if let notice = model.notice {
+                InfoBanner(message: notice.text, systemImage: notice.systemImage) { model.dismissNotice() }
             }
             content
         }
@@ -46,7 +46,9 @@ struct LibraryView: View {
         .inspector(isPresented: $showsDetail) {
             Group {
                 if let summary = model.selected {
-                    ClipDetailView(summary: summary) { pendingDelete = summary }
+                    ClipDetailView(summary: summary, isSavingToPhotos: model.savingToPhotos.contains(summary.clip.id ?? -1),
+                                   onSaveToPhotos: { Task { await model.saveToPhotos(summary) } },
+                                   onDelete: { pendingDelete = summary })
                         .id(summary.clip.id)
                 } else {
                     ContentUnavailableView("No clip selected", systemImage: "film",
@@ -129,6 +131,7 @@ struct LibraryView: View {
     @ViewBuilder
     private func menu(for summary: ClipSummary) -> some View {
         Button("Show in Finder") { reveal(summary) }
+        Button("Save to Photos") { Task { await model.saveToPhotos(summary) } }
         if let caption = summary.clip.caption, !caption.isEmpty {
             Button("Copy the links post") { copy(caption) }
         }
@@ -279,6 +282,8 @@ func debugSnapshotDetail(_ summary: ClipSummary) {
 
 private struct ClipDetailView: View {
     var summary: ClipSummary
+    var isSavingToPhotos = false
+    var onSaveToPhotos: () -> Void = {}
     var onDelete: () -> Void
     /// False for the debug picture: ImageRenderer cannot draw a ScrollView.
     var scrolls = true
@@ -344,6 +349,11 @@ private struct ClipDetailView: View {
                     } label: {
                         Label("Show in Finder", systemImage: "folder")
                     }
+                    Button(action: onSaveToPhotos) {
+                        Label(isSavingToPhotos ? "Adding to Photos…" : "Save to Photos",
+                              systemImage: "photo.on.rectangle.angled")
+                    }
+                    .disabled(isSavingToPhotos)
                     Button(role: .destructive, action: onDelete) {
                         Label("Delete Clip…", systemImage: "trash")
                     }

@@ -24,7 +24,10 @@ struct MakeView: View {
                 case .making:
                     making
                 case .done(let summary):
-                    DoneView(summary: summary)
+                    DoneView(summary: summary, photosMessage: model.photosMessage,
+                             isSavingToPhotos: model.isSavingToPhotos) {
+                        Task { await model.saveToPhotos(summary) }
+                    }
                 case .failed(let message):
                     ContentUnavailableView {
                         Label("The clip was not made", systemImage: "exclamationmark.triangle")
@@ -197,6 +200,9 @@ private struct StepRow: View {
 /// The finished clip: the video player and the links text.
 private struct DoneView: View {
     var summary: ClipSummary
+    var photosMessage: String?
+    var isSavingToPhotos: Bool
+    var onSaveToPhotos: () -> Void
     @State private var player: AVPlayer?
 
     var body: some View {
@@ -213,6 +219,18 @@ private struct DoneView: View {
                 if let video = summary.render(.video) {
                     Text(details(video))
                         .foregroundStyle(.secondary)
+                }
+                if isSavingToPhotos {
+                    Label("Adding to Photos…", systemImage: "photo.on.rectangle.angled")
+                        .foregroundStyle(.secondary)
+                } else if let photosMessage {
+                    Label(photosMessage, systemImage: "photo.on.rectangle.angled")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Button(action: onSaveToPhotos) {
+                        Label("Save to Photos", systemImage: "photo.on.rectangle.angled")
+                    }
                 }
                 if let caption = summary.clip.caption, !caption.isEmpty {
                     GroupBox("Links post") {

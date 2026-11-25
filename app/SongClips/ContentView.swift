@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var findModel = FindModel()
     @State private var newClipPath: [NewClipRoute] = []
     @State private var library: LibraryModel
+    @Environment(\.openSettings) private var openSettings
 
     init(database: AppDatabase) {
         self.database = database
@@ -63,13 +64,15 @@ struct ContentView: View {
                   ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
             await library.importOldClips(automatic: true)
             UserDefaults.standard.set(true, forKey: key)
-            if library.importMessage != nil { selection = .library }
+            if library.notice != nil { selection = .library }
         }
         #if DEBUG
         .onAppear {
             // Test hook: -SCOpenLibrary YES opens the Library and selects the newest clip.
             if UserDefaults.standard.bool(forKey: "SCOpenLibrary") { selection = .library }
             DebugSnapshot.scheduleIfRequested()
+            // Test hook: -SCOpenSettings YES opens the Settings window.
+            if UserDefaults.standard.bool(forKey: "SCOpenSettings") { openSettings() }
         }
         .onChange(of: library.summaries.first?.clip.id) { _, id in
             if UserDefaults.standard.bool(forKey: "SCOpenLibrary"), library.selectedClipID == nil {
