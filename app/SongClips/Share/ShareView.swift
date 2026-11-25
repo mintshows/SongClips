@@ -368,7 +368,7 @@ private struct ShareClipColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             PlayerView(player: player)
-                .aspectRatio(summary.format == ClipFormat.square.rawValue ? 1 : 9.0 / 16.0, contentMode: .fit)
+                .aspectRatio(summary.aspectRatio, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.song.title).font(.headline)

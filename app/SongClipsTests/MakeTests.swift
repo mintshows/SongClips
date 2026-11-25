@@ -11,7 +11,7 @@ struct MakeTests {
     private func request(format: ClipFormat = .vertical, fades: Bool = true, audio: Bool = true,
                          folder: URL = URL(filePath: "/Library/clips/ABC")) -> MakeClipRequest {
         MakeClipRequest(song: song, source: source, startSeconds: 270, lengthSeconds: 30,
-                        fadeIn: fades ? 0.5 : 0, fadeOut: fades ? 1.5 : 0, format: format,
+                        fadeIn: fades ? 0.5 : 0, fadeOut: fades ? 1.5 : 0, style: ClipStyle(format: format),
                         audioFile: audio ? URL(filePath: "/cache/audio/V_Ydoe4Q-Gg.m4a") : nil,
                         outputFolder: folder)
     }
@@ -35,7 +35,7 @@ struct MakeTests {
 
     @Test func argumentsLeaveOutUnusedOptions() {
         let args = request(format: .square, fades: false, audio: false).arguments
-        #expect(args.contains("--square"))
+        #expect(!args.contains("--square"), "The app draws the frame, so the engine does not need the format")
         #expect(!args.contains { $0.hasPrefix("--fade") })
         #expect(!args.contains { $0.hasPrefix("--audio-file") })
     }
@@ -82,7 +82,7 @@ struct MakeTests {
         #expect(made.clip.lengthSeconds == 29.9)
         #expect(made.clip.fadeOut == 1.5)
         #expect(made.clip.caption == "links")
-        #expect(made.clip.look == #"{"format":"1:1"}"#)
+        #expect(ClipStyle(json: made.clip.look) == ClipStyle(format: .square), "The look keeps the whole style")
         #expect(made.renders.map(\.kind) == [.video, .cover, .links])
         let videoRender = made.renders[0]
         #expect(videoRender.path == "clips/ABC/Radiohead - Weird Fishes (4m30s).mp4")

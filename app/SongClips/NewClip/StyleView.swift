@@ -1,0 +1,236 @@
+import SwiftUI
+
+/// The Style screen (issue #20): a large preview and the controls for the look of the video.
+/// It is the first phase of the Make screen.
+struct StyleView: View {
+    @Binding var style: ClipStyle
+    var content: ClipContent
+    /// The length of the clip, for the progress bar of the preview.
+    var seconds: Double
+
+    @State private var playing = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 24) {
+            previewColumn
+                .frame(minWidth: 220, maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView {
+                controls
+                    .padding(.trailing, 4)
+            }
+            .frame(width: 400)
+            .scrollIndicators(.automatic)
+        }
+        .padding(20)
+    }
+
+    // MARK: Preview
+
+    private var previewColumn: some View {
+        VStack(spacing: 12) {
+            GeometryReader { box in
+                let height = min(box.size.height, box.size.width / style.format.aspectRatio)
+                ClipFramePreview(content: content, style: style, height: max(height, 80), playing: playing, seconds: seconds)
+                    .frame(width: box.size.width, height: box.size.height)
+                    .animation(.default, value: style)
+            }
+            HStack(spacing: 10) {
+                Button {
+                    playing.toggle()
+                } label: {
+                    Label(playing ? "Stop" : "Play Preview", systemImage: playing ? "stop.fill" : "play.fill")
+                        .frame(minWidth: 110)
+                }
+                .help("Show the record and the progress bar as they move in the video. There is no sound.")
+                Text(style.format.label)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: Controls
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            section("Template") {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(ClipStyle.Layout.allCases) { layout in
+                        TemplateTile(layout: layout, selected: style.layout == layout, content: content, style: style) {
+                            style.layout = layout
+                        }
+                    }
+                }
+            }
+
+            section("Background") {
+                Picker("Background", selection: $style.background) {
+                    ForEach(ClipStyle.Background.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+
+            section("Art size") {
+                Picker("Art size", selection: $style.artSize) {
+                    ForEach(ClipStyle.ArtSize.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .disabled(!style.layout.usesArtSize)
+                if !style.layout.usesArtSize {
+                    Text("\(style.layout.label) does not use this setting.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            section("Format") {
+                VStack(spacing: 6) {
+                    ForEach(ClipFormat.allCases) { format in
+                        FormatRow(format: format, selected: style.format == format) { style.format = format }
+                    }
+                }
+            }
+
+            section("Font") {
+                Picker("Font", selection: $style.font) {
+                    ForEach(ClipStyle.FontChoice.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+
+            section("Highlight") {
+                HStack(spacing: 10) {
+                    ForEach(ClipStyle.Highlight.allCases) { highlight in
+                        Swatch(color: highlight.color(in: content.palette), label: highlight.label,
+                               selected: style.highlight == highlight) { style.highlight = highlight }
+                    }
+                }
+                Toggle("Progress bar at the bottom", isOn: $style.progressBar)
+                Text("The progress bar uses this color. Lyrics will use it too.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack {
+                Text("Colors come from the album art. The next clip starts with this look.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Default Look") { style = ClipStyle(format: style.format) }
+                    .disabled(style == ClipStyle(format: style.format))
+                    .help("The look of the first version: blurred cover, medium art, sans font, no progress bar.")
+            }
+        }
+    }
+
+    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            content()
+        }
+    }
+}
+
+/// A small picture of one template, drawn with the current content and settings.
+private struct TemplateTile: View {
+    var layout: ClipStyle.Layout
+    var selected: Bool
+    var content: ClipContent
+    var style: ClipStyle
+    var action: () -> Void
+
+    /// The current style with this template, square, without the bar.
+    private var tileStyle: ClipStyle {
+        var tile = style
+        tile.layout = layout
+        tile.format = .square
+        tile.progressBar = false
+        return tile
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                ClipFramePreview(content: content, style: tileStyle, height: 110)
+                Text(layout.label)
+                    .font(.callout)
+                    .foregroundStyle(selected ? .primary : .secondary)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Color.accentColor.opacity(0.15) : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.3),
+                                                                     lineWidth: selected ? 2 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(layout.label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// One video format with its shape and where it works best.
+private struct FormatRow: View {
+    var format: ClipFormat
+    var selected: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                let side: CGFloat = 22
+                RoundedRectangle(cornerRadius: 3)
+                    .strokeBorder(selected ? Color.accentColor : Color.secondary, lineWidth: 1.5)
+                    .frame(width: format.aspectRatio >= 1 ? side : side * format.aspectRatio,
+                           height: format.aspectRatio >= 1 ? side / format.aspectRatio : side)
+                    .frame(width: side, height: side)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(format.label)
+                    Text(format.hint).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.accentColor.opacity(0.12) : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(format.label), \(format.hint)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// A round color button.
+private struct Swatch: View {
+    var color: RGB
+    var label: String
+    var selected: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Circle()
+                    .fill(Color(nsColor: color.nsColor))
+                    .frame(width: 28, height: 28)
+                    .overlay(Circle().strokeBorder(Color.secondary.opacity(0.4), lineWidth: 1))
+                    .padding(3)
+                    .overlay(Circle().strokeBorder(selected ? Color.accentColor : Color.clear, lineWidth: 2))
+                Text(label).font(.caption).foregroundStyle(selected ? .primary : .secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}

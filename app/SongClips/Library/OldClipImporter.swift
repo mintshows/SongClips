@@ -90,7 +90,7 @@ struct OldClipImporter: Sendable {
         var clip = Clip(songId: song.id!, sourceId: sourceId,
                         startSeconds: name?.startSeconds ?? 0,
                         lengthSeconds: media.duration ?? name?.lengthSeconds ?? 30,
-                        look: #"{"format":"\#(format.rawValue)"}"#,
+                        look: ClipStyle(format: format).json,
                         caption: linksText, importedFrom: video.path)
         clip.links = linksText.flatMap { ClipLinks(parsing: $0).json }
         clip.createdAt = created

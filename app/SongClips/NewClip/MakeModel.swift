@@ -13,7 +13,8 @@ final class MakeModel {
     let draft: ClipDraft
     private let database: AppDatabase
 
-    var format: ClipFormat = .vertical
+    /// The look of the video. It starts with the style of the last clip.
+    var style: ClipStyle = ClipStyleDefaults.load()
     private(set) var phase: Phase = .choosing
     private(set) var song: Song?
     /// The step that runs now. Nil before the first step.
@@ -36,6 +37,7 @@ final class MakeModel {
     func make() {
         guard !isMaking else { return }
         phase = .making
+        ClipStyleDefaults.save(style)
         step = nil
         lastMessage = ""
         job = Task { await run() }
@@ -60,7 +62,7 @@ final class MakeModel {
             let request = MakeClipRequest(
                 song: song, source: source,
                 startSeconds: draft.startSeconds, lengthSeconds: draft.lengthSeconds,
-                fadeIn: draft.fadeIn, fadeOut: draft.fadeOut, format: format,
+                fadeIn: draft.fadeIn, fadeOut: draft.fadeOut, style: style,
                 audioFile: audio, outputFolder: folder)
 
             let result = try await EngineAPI.makeClip(request) { step, message in

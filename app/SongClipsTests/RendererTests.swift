@@ -50,7 +50,7 @@ struct RendererTests {
 
     @MainActor @Test func theFrameHasTheSizeOfTheFormat() throws {
         for format in ClipFormat.allCases {
-            let image = try #require(ClipFrame.image(art: nil, artist: "A", title: "S", format: format))
+            let image = try #require(ClipFrame.image(ClipContent(art: nil, artist: "A", title: "S"), style: ClipStyle(format: format)))
             #expect(image.width == format.size.width)
             #expect(image.height == format.size.height)
         }
@@ -78,7 +78,7 @@ struct RendererTests {
         let folder = try Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let audio = try Self.tone(seconds: 2.5, in: folder)
-        let image = try #require(await ClipFrame.image(art: nil, artist: "A", title: "S", format: .square))
+        let image = try #require(await ClipFrame.image(ClipContent(art: nil, artist: "A", title: "S"), style: ClipStyle(format: .square)))
         let output = folder.appending(path: "clip.mp4")
 
         let seconds = try await ClipRenderer.render(still: ClipRenderer.Frame(image: image), audio: audio, to: output)
@@ -107,7 +107,7 @@ struct RendererTests {
         let result = MakeClipResult(output: output.path, audio: audio.path, cover: cover.path)
         let request = MakeClipRequest(song: Song(id: 1, artist: "A", title: "S"),
                                       source: Source(id: 1, songId: 1, youtubeId: "x", url: "https://youtu.be/x", title: "S"),
-                                      startSeconds: 0, lengthSeconds: 1.2, fadeIn: 0, fadeOut: 0, format: .vertical,
+                                      startSeconds: 0, lengthSeconds: 1.2, fadeIn: 0, fadeOut: 0, style: ClipStyle(),
                                       audioFile: nil, outputFolder: folder)
         let messages = Messages()
         let seconds = try await EngineAPI.renderVideo(request, result: result) { messages.add($0) }
@@ -122,7 +122,7 @@ struct RendererTests {
     @Test func withoutAudioTheMakeStepFails() async throws {
         let request = MakeClipRequest(song: Song(id: 1, artist: "A", title: "S"),
                                       source: Source(id: 1, songId: 1, youtubeId: "x", url: "https://youtu.be/x", title: "S"),
-                                      startSeconds: 0, lengthSeconds: 1, fadeIn: 0, fadeOut: 0, format: .vertical,
+                                      startSeconds: 0, lengthSeconds: 1, fadeIn: 0, fadeOut: 0, style: ClipStyle(),
                                       audioFile: nil, outputFolder: FileManager.default.temporaryDirectory)
         await #expect(throws: EngineError.self) {
             _ = try await EngineAPI.renderVideo(request, result: MakeClipResult(output: "/nonexistent.mp4")) { _ in }

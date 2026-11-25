@@ -446,8 +446,16 @@ private struct ClipDetailView: View {
     }
 
     private var lookText: String {
-        let format = summary.format.flatMap(ClipFormat.init(rawValue:))?.label ?? summary.format ?? "Unknown size"
-        return "\(format) · Album art"
+        guard let format = summary.format.flatMap(ClipFormat.init(rawValue:)) else {
+            return "\(summary.format ?? "Unknown size") · Album art"
+        }
+        let style = summary.style
+        var parts = [format.label, style.layout.label]
+        if style.layout != .typeOnly || style.background != .blurredArt { parts.append(style.background.label) }
+        if style.layout.usesArtSize && style.artSize != .medium { parts.append("Art \(style.artSize.label)") }
+        if style.font != .sans { parts.append(style.font.label) }
+        if style.progressBar { parts.append("Progress bar, \(style.highlight.label)") }
+        return parts.joined(separator: " · ")
     }
 
     private var filesText: String {
