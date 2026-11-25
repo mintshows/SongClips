@@ -101,6 +101,16 @@ final class AppDatabase: Sendable {
             // The Share screen state for the clip, as ShareDraft JSON (issue #13).
             try db.alter(table: "clip") { t in t.add(column: "shareDraft", .text) }
         }
+        migrator.registerMigration("v4: saved templates") { db in
+            // Looks saved under a name (issue #22). One of them can be the default for new clips.
+            try db.create(table: "template") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("name", .text).notNull().unique(onConflict: .abort)
+                t.column("style", .text).notNull()
+                t.column("isDefault", .boolean).notNull().defaults(to: false)
+                t.column("createdAt", .datetime).notNull()
+            }
+        }
 
         return migrator
     }
@@ -249,6 +259,41 @@ extension AppDatabase {
     }
 
     /// Deletes the clip, its renders and its post records. The caller deletes the files.
+    /// Saves the style under a name. A template with the same name gets the new style.
+    @discardableResult
+    func saveTemplate(name: String, style: ClipStyle) throws -> SavedTemplate {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try writer.write { db in
+            if var existing = try SavedTemplate.filter(Column("name") == name).fetchOne(db) {
+                existing.style = style.json
+                try existing.update(db)
+                return existing
+            }
+            var template = SavedTemplate(name: name, style: style.json)
+            try template.insert(db)
+            return template
+        }
+    }
+
+    func renameTemplate(id: Int64, to name: String) throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        try writer.write { db in
+            _ = try SavedTemplate.filter(id: id).updateAll(db, Column("name").set(to: name))
+        }
+    }
+
+    func deleteTemplate(id: Int64) throws {
+        _ = try writer.write { db in try SavedTemplate.deleteOne(db, id: id) }
+    }
+
+    /// Makes one template the default for new clips. Nil removes the default.
+    func setDefaultTemplate(id: Int64?) throws {
+        try writer.write { db in
+            _ = try SavedTemplate.updateAll(db, Column("isDefault").set(to: false))
+            if let id { _ = try SavedTemplate.filter(id: id).updateAll(db, Column("isDefault").set(to: true)) }
+        }
+    }
+
     func deleteClip(id: Int64) throws {
         _ = try writer.write { db in try Clip.deleteOne(db, id: id) }
     }
@@ -302,6 +347,17 @@ extension AppDatabase {
 
     func clipSummary(id: Int64) throws -> ClipSummary? {
         try writer.read { db in try Self.clipSummaries.filter(Column("id") == id).fetchOne(db) }
+    }
+
+    /// The saved templates, by name.
+    func templates() throws -> [SavedTemplate] {
+        try writer.read { db in
+            try SavedTemplate.order(Column("name").collating(.localizedCaseInsensitiveCompare)).fetchAll(db)
+        }
+    }
+
+    func defaultTemplate() throws -> SavedTemplate? {
+        try writer.read { db in try SavedTemplate.filter(Column("isDefault") == true).fetchOne(db) }
     }
 
     func song(id: Int64) throws -> Song? {
