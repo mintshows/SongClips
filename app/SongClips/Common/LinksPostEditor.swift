@@ -16,6 +16,8 @@ struct LinksPostEditor: View {
     @State private var text: String
     @State private var copied = false
     @State private var saveError: String?
+    @State private var isFinding = false
+    @State private var findMessage: String?
     private let links: ClipLinks
 
     init(summary: ClipSummary) {
@@ -57,9 +59,20 @@ struct LinksPostEditor: View {
                 } label: {
                     Label(copied ? "Copied" : "Copy the links post", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
+                Button {
+                    Task { await findLinks() }
+                } label: {
+                    Label(isFinding ? "Finding Links…" : "Find Links Again", systemImage: "arrow.clockwise")
+                }
+                .disabled(isFinding)
+                .help("Look for the streaming links of the song again. The text of the post does not change.")
+                if isFinding { ProgressView().controlSize(.small) }
                 if let saveError {
                     Text(saveError).font(.caption).foregroundStyle(.orange)
                 }
+            }
+            if let findMessage {
+                Text(findMessage).font(.caption).foregroundStyle(.secondary)
             }
         }
         .task(id: copied) {
@@ -88,6 +101,27 @@ struct LinksPostEditor: View {
                 text = LinksPost.set(service, on: on, in: text, links: links)
                 LinksPostDefaults.set(service, on: on)
             })
+    }
+
+    /// Finds the links again and keeps them with the clip. A service that the new search does
+    /// not find keeps its old link. The checkboxes then show the new services.
+    private func findLinks() async {
+        guard let id = summary.clip.id, let database else { return }
+        isFinding = true
+        findMessage = nil
+        defer { isFinding = false }
+        do {
+            let found = try await SongLinkFinder.app().find(SongLinkQuery(song: summary.song, source: summary.source)).clipLinks
+            let merged = ClipLinks(urls: links.urls.merging(found.urls) { _, new in new })
+            try database.updateLinks(clipId: id, links: merged)
+            let added = LinkService.allCases.filter { merged.urls[$0] != nil && links.urls[$0] == nil }
+            findMessage = added.isEmpty
+                ? "No new services were found."
+                : "Found: " + ListFormatter.localizedString(byJoining: added.map(\.label)) + ". Check a service to add its line."
+        } catch is CancellationError {
+        } catch {
+            findMessage = "The links were not saved: \(error.localizedDescription)"
+        }
     }
 
     private func save() {
