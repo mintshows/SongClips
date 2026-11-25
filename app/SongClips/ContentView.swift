@@ -17,15 +17,24 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 }
 
 struct ContentView: View {
+    var database: AppDatabase
+
     @State private var selection: SidebarItem? = .newClip
     // Kept here, so the search stays when you visit another sidebar item.
     @State private var findModel = FindModel()
     @State private var newClipPath: [NewClipRoute] = []
+    @State private var library: LibraryModel
+
+    init(database: AppDatabase) {
+        self.database = database
+        _library = State(initialValue: LibraryModel(database: database))
+    }
 
     var body: some View {
         NavigationSplitView {
             List(SidebarItem.allCases, selection: $selection) { item in
                 Label(item.rawValue, systemImage: item.symbol)
+                    .badge(item == .library ? library.summaries.count : 0)
                     .tag(item)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)
@@ -34,8 +43,10 @@ struct ContentView: View {
             case .newClip:
                 NewClipFlow(model: findModel, path: $newClipPath)
             case .library:
-                ContentUnavailableView("Library", systemImage: "square.grid.2x2",
-                                       description: Text("Your clips. Coming in issue #8."))
+                LibraryView(model: library) {
+                    newClipPath.removeAll()
+                    selection = .newClip
+                }
             case .browser:
                 ContentUnavailableView("Post in browser", systemImage: "globe",
                                        description: Text("Browser tabs for X, Facebook, Instagram and Threads. Coming in M2."))
@@ -43,9 +54,25 @@ struct ContentView: View {
         }
         .navigationTitle(AppInfo.name)
         .tint(.orange)
+        .task { await library.observe() }
+        #if DEBUG
+        .onAppear {
+            // Test hook: -SCOpenLibrary YES opens the Library and selects the newest clip.
+            if UserDefaults.standard.bool(forKey: "SCOpenLibrary") { selection = .library }
+            DebugSnapshot.scheduleIfRequested()
+        }
+        .onChange(of: library.summaries.first?.clip.id) { _, id in
+            if UserDefaults.standard.bool(forKey: "SCOpenLibrary"), library.selectedClipID == nil {
+                library.selectedClipID = id
+            }
+            if let first = library.summaries.first { debugSnapshotDetail(first) }
+        }
+        #endif
     }
 }
 
 #Preview {
-    ContentView()
+    if let database = try? AppDatabase.inMemory() {
+        ContentView(database: database)
+    }
 }

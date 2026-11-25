@@ -130,6 +130,7 @@ struct ClipSummary: Decodable, Sendable, Equatable, FetchableRecord {
 
     var clip: Clip
     var song: Song
+    var source: Source?
     var renders: [Render]
     var posts: [Post]
 
@@ -141,5 +142,14 @@ struct ClipSummary: Decodable, Sendable, Equatable, FetchableRecord {
 
     func render(_ kind: Render.Kind, format: String? = nil) -> Render? {
         renders.first { $0.kind == kind && (format == nil || $0.format == format) }
+    }
+
+    /// The video format from the clip look, for example "9:16".
+    var format: String? {
+        guard let look = clip.look?.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: look) as? [String: Any] else {
+            return render(.video)?.format
+        }
+        return object["format"] as? String ?? render(.video)?.format
     }
 }

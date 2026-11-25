@@ -68,7 +68,7 @@ final class MakeModel {
             let records = MadeClip.records(for: request, clipUUID: uuid, result: result)
             let saved = try database.insertClip(records.clip, renders: records.renders)
             step = .done
-            phase = .done(ClipSummary(clip: saved.clip, song: song, renders: saved.renders, posts: []))
+            phase = .done(ClipSummary(clip: saved.clip, song: song, source: source, renders: saved.renders, posts: []))
         } catch {
             try? FileManager.default.removeItem(at: folder)
             if Task.isCancelled || error is CancellationError {

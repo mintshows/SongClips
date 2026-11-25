@@ -10,7 +10,7 @@ struct SongClipsApp: App {
             Group {
                 switch database {
                 case .success(let db):
-                    ContentView().environment(\.appDatabase, db)
+                    ContentView(database: db).environment(\.appDatabase, db)
                 case .failure(let error):
                     ContentUnavailableView("The library cannot open", systemImage: "exclamationmark.triangle",
                                            description: Text(error.localizedDescription))

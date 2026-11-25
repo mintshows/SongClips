@@ -1,0 +1,94 @@
+import Foundation
+import Testing
+@testable import SongClips
+
+@Suite("Library screen")
+struct LibraryScreenTests {
+    private func summary(posts: [Post.Status] = [], look: String? = nil,
+                         title: String = "Weird Fishes / Arpeggi", album: String? = "In Rainbows") -> ClipSummary {
+        let song = Song(id: 1, artist: "Radiohead", title: title, album: album)
+        let clip = Clip(id: 1, songId: 1, startSeconds: 270, lengthSeconds: 30, look: look)
+        let records = posts.enumerated().map { index, status in
+            Post(clipId: 1, platform: ["bluesky", "mastodon", "x"][index], status: status)
+        }
+        return ClipSummary(clip: clip, song: song, source: nil,
+                           renders: [Render(clipId: 1, kind: .video, format: "1:1", path: "clips/A/a.mp4")],
+                           posts: records)
+    }
+
+    @Test func filtersFollowThePostState() {
+        let notPosted = summary()
+        let posted = summary(posts: [.posted, .marked])
+        let failed = summary(posts: [.posted, .failed])
+        #expect(LibraryFilter.all.includes(failed))
+        #expect(LibraryFilter.notPosted.includes(notPosted))
+        #expect(!LibraryFilter.notPosted.includes(posted))
+        #expect(LibraryFilter.posted.includes(posted))
+        #expect(!LibraryFilter.posted.includes(failed))
+        #expect(LibraryFilter.needsAttention.includes(failed))
+    }
+
+    @Test func postStateText() {
+        #expect(summary().postStateText == "Not posted")
+        #expect(summary(posts: [.posted]).postStateText == "Posted on 1 site")
+        #expect(summary(posts: [.posted, .marked]).postStateText == "Posted on 2 sites")
+        #expect(summary(posts: [.failed]).postStateText == "Needs attention")
+    }
+
+    @Test func searchMatchesEveryWordInAnyField() {
+        let clip = summary()
+        #expect(clip.matches(search: ""))
+        #expect(clip.matches(search: "  "))
+        #expect(clip.matches(search: "radiohead"))
+        #expect(clip.matches(search: "weird rainbows"))
+        #expect(clip.matches(search: "ARPEGGI"))
+        #expect(!clip.matches(search: "weird reckoner"))
+    }
+
+    @Test func formatComesFromTheLookThenTheVideo() {
+        #expect(summary(look: #"{"format":"9:16"}"#).format == "9:16")
+        #expect(summary(look: nil).format == "1:1")
+        #expect(summary(look: "not json").format == "1:1")
+    }
+
+    @Test func summariesIncludeTheSource() throws {
+        let db = try AppDatabase.inMemory()
+        let song = try db.saveSong(Song(artist: "Radiohead", title: "Reckoner"))
+        let source = try db.saveSource(Source(songId: song.id!, youtubeId: "abc", url: "https://youtu.be/abc",
+                                              title: "Reckoner (Official)", channel: "Radiohead"))
+        try db.insertClip(Clip(songId: song.id!, sourceId: source.id, startSeconds: 0, lengthSeconds: 30))
+        try db.insertClip(Clip(songId: song.id!, startSeconds: 0, lengthSeconds: 15))
+        let summaries = try db.clipSummaries()
+        #expect(summaries.compactMap(\.source?.channel) == ["Radiohead"])
+    }
+
+    @Test @MainActor func modelFollowsTheDatabase() async throws {
+        let db = try AppDatabase.inMemory()
+        let model = LibraryModel(database: db)
+        let observing = Task { await model.observe() }
+        defer { observing.cancel() }
+
+        let song = try db.saveSong(Song(artist: "Radiohead", title: "Reckoner"))
+        let clip = try db.insertClip(Clip(songId: song.id!, startSeconds: 0, lengthSeconds: 30))
+        try await waitUntil { model.summaries.count == 1 }
+
+        model.selectedClipID = clip.id
+        #expect(model.selected?.clip.id == clip.id)
+        model.searchText = "nothing like this"
+        #expect(model.visible.isEmpty)
+        model.searchText = ""
+        #expect(model.count(for: .notPosted) == 1)
+
+        try db.deleteClip(id: clip.id!)
+        try await waitUntil { model.summaries.isEmpty }
+        #expect(model.selectedClipID == nil)
+    }
+
+    @MainActor
+    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
+        for _ in 0..<200 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
+    }
+}

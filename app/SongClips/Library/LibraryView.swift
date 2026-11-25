@@ -1,0 +1,402 @@
+import AVKit
+import SwiftUI
+
+/// Screen 6: every clip, with filters, search and a detail panel.
+struct LibraryView: View {
+    @Bindable var model: LibraryModel
+    /// Opens New clip, for the empty library.
+    var onNewClip: () -> Void
+
+    @State private var showsDetail = true
+    @State private var pendingDelete: ClipSummary?
+
+    private let columns = [GridItem(.adaptive(minimum: 170, maximum: 230), spacing: 18)]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let message = model.errorMessage {
+                ErrorBanner(message: message) { model.dismissError() }
+            }
+            content
+        }
+        .navigationTitle("Library")
+        .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search the library")
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    showsDetail.toggle()
+                } label: {
+                    Label("Details", systemImage: "sidebar.trailing")
+                }
+                .help("Show or hide the clip details")
+            }
+        }
+        .inspector(isPresented: $showsDetail) {
+            Group {
+                if let summary = model.selected {
+                    ClipDetailView(summary: summary) { pendingDelete = summary }
+                        .id(summary.clip.id)
+                } else {
+                    ContentUnavailableView("No clip selected", systemImage: "film",
+                                           description: Text("Select a clip to see how it was made."))
+                }
+            }
+            .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
+        }
+        .confirmationDialog("Delete this clip?", isPresented: Binding(
+            get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }
+        ), presenting: pendingDelete) { summary in
+            Button("Move to Trash", role: .destructive) { model.delete(summary) }
+        } message: { summary in
+            Text("The video, cover and links files of “\(summary.song.title)” go to the Trash. Posts on social media stay online.")
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if model.summaries.isEmpty {
+            ContentUnavailableView {
+                Label("No clips yet", systemImage: "square.grid.2x2")
+            } description: {
+                Text("The clips you make appear here.")
+            } actions: {
+                Button("Make a clip", action: onNewClip)
+                    .buttonStyle(.borderedProminent)
+            }
+        } else {
+            filterBar
+            Divider()
+            if model.visible.isEmpty {
+                ContentUnavailableView("No clips here", systemImage: "line.3.horizontal.decrease.circle",
+                                       description: Text("No clip matches “\(model.filter.rawValue)”\(model.searchText.isEmpty ? "" : " and the search")."))
+            } else {
+                grid
+            }
+        }
+    }
+
+    private var filterBar: some View {
+        HStack {
+            Picker("Show", selection: $model.filter) {
+                ForEach(LibraryFilter.allCases) { filter in
+                    Text("\(filter.rawValue) \(model.count(for: filter))").tag(filter)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+    }
+
+    private var grid: some View {
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: 22) {
+                    ForEach(model.visible, id: \.clip.id) { summary in
+                        ClipCard(summary: summary, isSelected: summary.clip.id == model.selectedClipID)
+                            .onTapGesture(count: 2) { reveal(summary) }
+                            .onTapGesture { model.selectedClipID = summary.clip.id }
+                            .contextMenu { menu(for: summary) }
+                    }
+                }
+                .padding(20)
+            }
+            .background(Color(nsColor: .textBackgroundColor))
+            .onTapGesture { model.selectedClipID = nil }
+    }
+
+    @ViewBuilder
+    private func menu(for summary: ClipSummary) -> some View {
+        Button("Show in Finder") { reveal(summary) }
+        if let caption = summary.clip.caption, !caption.isEmpty {
+            Button("Copy the links post") { copy(caption) }
+        }
+        Divider()
+        Button("Delete Clip…", role: .destructive) { pendingDelete = summary }
+    }
+
+    private func reveal(_ summary: ClipSummary) {
+        let file = summary.render(.video).map { AppInfo.fileURL(forLibraryPath: $0.path) }
+            ?? AppInfo.fileURL(forLibraryPath: summary.clip.folderPath)
+        NSWorkspace.shared.activateFileViewerSelecting([file])
+    }
+}
+
+func copy(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+}
+
+/// The cover image of a clip, or the iTunes artwork, or a placeholder.
+struct ClipCover: View {
+    var summary: ClipSummary
+
+    private var url: URL? {
+        if let cover = summary.render(.cover) { return AppInfo.fileURL(forLibraryPath: cover.path) }
+        return summary.song.artworkURL.flatMap(URL.init(string:))
+    }
+
+    var body: some View {
+        AsyncImage(url: url) { image in
+            image.resizable().aspectRatio(contentMode: .fill)
+        } placeholder: {
+            Rectangle().fill(.quaternary)
+                .overlay(Image(systemName: "music.note").font(.largeTitle).foregroundStyle(.tertiary))
+        }
+    }
+}
+
+private struct ClipCard: View {
+    var summary: ClipSummary
+    var isSelected: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ClipCover(summary: summary)
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(alignment: .bottomTrailing) {
+                    Text("\(Int(summary.clip.lengthSeconds.rounded())) s")
+                        .font(.caption.monospacedDigit().bold())
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .foregroundStyle(.white)
+                        .padding(6)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 3)
+                        .padding(-4)
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(summary.song.title).font(.headline).lineLimit(1)
+                Text(summary.song.artist).foregroundStyle(.secondary).lineLimit(1)
+                PostStateLabel(summary: summary)
+                    .font(.caption)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+struct PostStateLabel: View {
+    var summary: ClipSummary
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(summary.postStateText)
+            Text("· \(summary.clip.createdAt.formatted(.relative(presentation: .named)))")
+                .foregroundStyle(.tertiary)
+        }
+        .foregroundStyle(.secondary)
+    }
+
+    private var color: Color {
+        switch summary.postState {
+        case .notPosted: .gray
+        case .posted: .green
+        case .needsAttention: .orange
+        }
+    }
+}
+
+struct ErrorBanner: View {
+    var message: String
+    var onDismiss: () -> Void
+
+    var body: some View {
+        HStack {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(message).textSelection(.enabled)
+            Spacer()
+            Button("OK", action: onDismiss)
+        }
+        .padding(10)
+        .background(.orange.opacity(0.12))
+    }
+}
+
+// MARK: - Detail
+
+#if DEBUG
+/// Test hook: `-SCSnapshotDetail /path/out.png` draws the detail panel of the newest clip
+/// off screen (the video player stays empty in this picture).
+@MainActor
+func debugSnapshotDetail(_ summary: ClipSummary) {
+    guard let path = UserDefaults.standard.string(forKey: "SCSnapshotDetail") else { return }
+    let renderer = ImageRenderer(content: ClipDetailView(summary: summary, onDelete: {}, scrolls: false)
+        .frame(width: 320, alignment: .top)
+        .background(Color(nsColor: .windowBackgroundColor)))
+    renderer.scale = 2
+    if let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+       let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+        try? png.write(to: URL(filePath: path))
+    }
+}
+#endif
+
+private struct ClipDetailView: View {
+    var summary: ClipSummary
+    var onDelete: () -> Void
+    /// False for the debug picture: ImageRenderer cannot draw a ScrollView.
+    var scrolls = true
+
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        if scrolls {
+            ScrollView { details }
+        } else {
+            details
+        }
+    }
+
+    private var details: some View {
+            VStack(alignment: .leading, spacing: 18) {
+                preview
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(summary.song.title).font(.title3.bold())
+                    Text("\(summary.song.artist) · \(summary.clip.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                        .foregroundStyle(.secondary)
+                }
+
+                section("How it was made") {
+                    row("Source", sourceText)
+                    row("Clip", clipText)
+                    row("Look", lookText)
+                    row("Files", filesText)
+                }
+
+                section("Posts") {
+                    if summary.posts.isEmpty {
+                        Text("Not posted yet.").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(summary.posts) { post in
+                            HStack {
+                                Text(post.platform.capitalized)
+                                if post.part > 1 { Text("part \(post.part)").foregroundStyle(.secondary) }
+                                Spacer()
+                                Text(post.status.rawValue.capitalized)
+                                    .foregroundStyle(post.status == .failed ? .orange : .secondary)
+                            }
+                        }
+                    }
+                }
+
+                if let caption = summary.clip.caption, !caption.isEmpty {
+                    section("Links post") {
+                        Text(caption)
+                            .font(.callout)
+                            .textSelection(.enabled)
+                        Button {
+                            copy(caption)
+                        } label: {
+                            Label("Copy the links post", systemImage: "doc.on.doc")
+                        }
+                    }
+                }
+
+                section("Do more") {
+                    Button {
+                        reveal()
+                    } label: {
+                        Label("Show in Finder", systemImage: "folder")
+                    }
+                    Button(role: .destructive, action: onDelete) {
+                        Label("Delete Clip…", systemImage: "trash")
+                    }
+                }
+
+                Text("The library keeps the recipe for each clip, so the app can make it again in any style or size.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(16)
+        .onAppear {
+            if let video = summary.render(.video) {
+                player = AVPlayer(url: AppInfo.fileURL(forLibraryPath: video.path))
+            }
+        }
+        .onDisappear { player?.pause() }
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        if player != nil {
+            PlayerView(player: player)
+                .aspectRatio(aspectRatio, contentMode: .fit)
+                .frame(maxHeight: 420)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        } else {
+            ClipCover(summary: summary)
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    private var aspectRatio: CGFloat {
+        guard let video = summary.render(.video), let w = video.width, let h = video.height, h > 0 else { return 9 / 16 }
+        return CGFloat(w) / CGFloat(h)
+    }
+
+    private var sourceText: String {
+        guard let source = summary.source else { return "Unknown" }
+        return [source.title, source.channel].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var clipText: String {
+        let clip = summary.clip
+        var text = "\(formatTenths(clip.startSeconds)) to \(formatTenths(clip.startSeconds + clip.lengthSeconds))"
+        var fades = [String]()
+        if clip.fadeIn > 0 { fades.append("fade in") }
+        if clip.fadeOut > 0 { fades.append("fade out") }
+        if !fades.isEmpty { text += " · " + fades.joined(separator: ", ") }
+        return text
+    }
+
+    private var lookText: String {
+        let format = summary.format.flatMap(ClipFormat.init(rawValue:))?.label ?? summary.format ?? "Unknown size"
+        return "\(format) · Album art"
+    }
+
+    private var filesText: String {
+        let names: [Render.Kind: String] = [.video: "Video", .cover: "Cover", .links: "Links"]
+        let parts = summary.renders.map { render in
+            var text = names[render.kind] ?? render.kind.rawValue
+            if let bytes = render.bytes {
+                text += " " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+            }
+            return text
+        }
+        return parts.isEmpty ? "None" : parts.joined(separator: ", ")
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.subheadline.bold()).foregroundStyle(.secondary)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
+            Text(value).textSelection(.enabled)
+        }
+        .font(.callout)
+    }
+
+    private func reveal() {
+        let file = summary.render(.video).map { AppInfo.fileURL(forLibraryPath: $0.path) }
+            ?? AppInfo.fileURL(forLibraryPath: summary.clip.folderPath)
+        NSWorkspace.shared.activateFileViewerSelecting([file])
+    }
+}
