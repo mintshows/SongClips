@@ -227,6 +227,11 @@ extension AppDatabase {
         }
     }
 
+    /// Removes one post record, for example after the post was deleted on the site.
+    func deletePost(id: Int64) throws {
+        _ = try writer.write { db in try Post.deleteOne(db, id: id) }
+    }
+
     /// Deletes the clip, its renders and its post records. The caller deletes the files.
     func deleteClip(id: Int64) throws {
         _ = try writer.write { db in try Clip.deleteOne(db, id: id) }

@@ -153,7 +153,7 @@ struct ShareTests {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
 
-        let model = ShareModel(clipId: id, database: db, defaults: defaults)
+        let model = ShareModel(clipId: id, database: db, defaults: defaults, accounts: FakeAccounts(names: [:]))
         #expect(model.linksPost == "links")
         model.draft.caption = "Hi"
         #expect(model.postText == "Hi\n\nlinks")
@@ -167,31 +167,31 @@ struct ShareTests {
         #expect(model.plan.contains("too long for X"))
 
         model.saveDraft()
-        let reopened = ShareModel(clipId: id, database: db, defaults: defaults)
+        let reopened = ShareModel(clipId: id, database: db, defaults: defaults, accounts: FakeAccounts(names: [:]))
         #expect(reopened.draft == model.draft)
     }
 
     @MainActor @Test func postedSitesAreNotOpenedAgain() throws {
         let (db, id) = try libraryWithClip()
-        let model = ShareModel(clipId: id, database: db)
+        let model = ShareModel(clipId: id, database: db, accounts: FakeAccounts(names: [:]))
         model.draft.sites = [.bluesky, .mastodon, .x]
         try db.markPosted(clipId: id, site: .mastodon)
         try db.savePost(Post(clipId: id, platform: "x", status: .failed, error: "Too long"))
         // The model follows the library through observe(); here it reads the record again.
-        let fresh = ShareModel(clipId: id, database: db)
+        let fresh = ShareModel(clipId: id, database: db, accounts: FakeAccounts(names: [:]))
         fresh.draft.sites = model.draft.sites
-        #expect(fresh.sitesToOpen == [.bluesky, .x])
+        #expect(fresh.sitesToPost == [.bluesky, .x])
         try db.markPosted(clipId: id, site: .bluesky)
         try db.markPosted(clipId: id, site: .x)
-        let done = ShareModel(clipId: id, database: db)
+        let done = ShareModel(clipId: id, database: db, accounts: FakeAccounts(names: [:]))
         done.draft.sites = model.draft.sites
-        #expect(done.sitesToOpen.isEmpty)
+        #expect(done.sitesToPost.isEmpty)
         #expect(done.plan == "The clip is posted on all checked sites.")
     }
 
     @MainActor @Test func anUnchangedDraftIsNotSaved() throws {
         let (db, id) = try libraryWithClip()
-        let model = ShareModel(clipId: id, database: db)
+        let model = ShareModel(clipId: id, database: db, accounts: FakeAccounts(names: [:]))
         model.saveDraft()
         #expect(try db.clipSummary(id: id)?.clip.shareDraft == nil)
         model.draft.caption = "Hi"
@@ -203,7 +203,7 @@ struct ShareTests {
         let (db, id) = try libraryWithClip()
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("ShareTests-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
-        let model = ShareModel(clipId: id, database: db)
+        let model = ShareModel(clipId: id, database: db, accounts: FakeAccounts(names: [:]))
         model.draft.caption = "Hi"
         model.copyText(to: pasteboard)
         #expect(pasteboard.string(forType: .string) == "Hi\n\nlinks")

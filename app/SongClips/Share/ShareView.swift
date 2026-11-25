@@ -33,13 +33,16 @@ struct SiteIcon: View {
 }
 
 /// Screen 4: write the caption, choose the sites, then post. Issue #13.
-/// Until direct posting comes (#14, #15), each site opens in the browser with the text.
+/// A site with a login in Settings gets the clip directly (#14). The other sites open in a
+/// browser with the text.
 struct ShareView: View {
     @State private var model: ShareModel
     @Environment(\.openBrowserTab) private var openBrowserTab
+    @AppStorage(BlueskyLogin.handleKey) private var blueskyHandle = ""
+    @State private var confirmsPost = false
 
-    init(clipId: Int64, database: AppDatabase) {
-        _model = State(initialValue: ShareModel(clipId: clipId, database: database))
+    init(clipId: Int64, database: AppDatabase, accounts: (any PostingAccounts)? = nil) {
+        _model = State(initialValue: ShareModel(clipId: clipId, database: database, accounts: accounts))
     }
 
     var body: some View {
@@ -79,6 +82,7 @@ struct ShareView: View {
             model.saveDraft()
         }
         .onDisappear { model.saveDraft() }
+        .onChange(of: blueskyHandle) { model.refreshAccounts() }
     }
 
     // MARK: Caption
@@ -139,7 +143,7 @@ struct ShareView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
                         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
-                    Text("To change the links, edit the links post in the Library.")
+                    Text(linksNote)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -149,6 +153,13 @@ struct ShareView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var linksNote: String {
+        let direct = SocialSite.allCases.filter(model.postsDirectly)
+        guard !direct.isEmpty else { return "To change the links, edit the links post in the Library." }
+        let names = ListFormatter.localizedString(byJoining: direct.map(\.name))
+        return "\(names) gets the links in a reply, with the cover. To change the links, edit the links post in the Library."
     }
 
     // MARK: Sites
@@ -173,7 +184,7 @@ struct ShareView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.plan)
-                    .foregroundStyle(model.sitesToOpen.contains(where: model.isTooLong(on:)) ? .orange : .secondary)
+                    .foregroundStyle(model.sitesToPost.contains(where: model.isTooLong(on:)) ? .orange : .secondary)
                 if let message = model.message {
                     Text(message).font(.callout).foregroundStyle(.secondary)
                 }
@@ -190,16 +201,48 @@ struct ShareView: View {
             }
             .controlSize(.large)
             Button {
-                model.openSelected(inApp: openBrowserTab)
+                if model.directSites.isEmpty {
+                    model.openSelected(inApp: openBrowserTab)
+                } else {
+                    confirmsPost = true
+                }
             } label: {
-                let sites = model.sitesToOpen
-                Label(sites.count == 1 ? "Open \(sites[0].name)" : "Open \(sites.count) Sites", systemImage: "safari")
+                Label(mainTitle, systemImage: model.directSites.isEmpty ? "safari" : "paperplane.fill")
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(model.sitesToOpen.isEmpty)
+            .disabled(model.sitesToPost.isEmpty || model.isPosting || model.directSites.contains(where: model.isTooLong(on:)))
             .keyboardShortcut(.return, modifiers: .command)
+            .confirmationDialog(confirmTitle, isPresented: $confirmsPost) {
+                Button("Post") {
+                    model.openSelected(inApp: openBrowserTab)
+                    Task { await model.postSelected() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(confirmMessage)
+            }
         }
+    }
+
+    private var mainTitle: String {
+        let direct = model.directSites, browser = model.browserSites
+        let all = model.sitesToPost
+        if direct.isEmpty { return browser.count == 1 ? "Open \(browser[0].name)" : "Open \(browser.count) Sites" }
+        if browser.isEmpty { return direct.count == 1 ? "Post to \(direct[0].name)" : "Post to \(direct.count) Sites" }
+        return "Post and Open \(all.count) Sites"
+    }
+
+    private var confirmTitle: String {
+        "Post to " + ListFormatter.localizedString(byJoining: model.directSites.map(\.name)) + " now?"
+    }
+
+    private var confirmMessage: String {
+        let accounts = model.directSites.compactMap { model.accountNames[$0] }
+        let what = model.directSites.contains { model.replyText(on: $0) != nil }
+            ? "The clip and a reply with the links go out as public posts"
+            : "The clip goes out as a public post"
+        return "\(what) from \(ListFormatter.localizedString(byJoining: accounts)). You can delete them later on this screen."
     }
 }
 
@@ -208,6 +251,8 @@ private struct SiteRow: View {
     var site: SocialSite
     @Bindable var model: ShareModel
     @Environment(\.openBrowserTab) private var openBrowserTab
+    @Environment(\.openSettings) private var openSettings
+    @State private var confirmsDelete = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -221,28 +266,64 @@ private struct SiteRow: View {
                 }
             }
             .toggleStyle(.checkbox)
-            Spacer(minLength: 8)
-            if site.showsCount {
-                let count = model.count(on: site)
-                Text("\(count) / \(site.limit)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(count > site.limit ? .orange : .secondary)
-                    .help(count > site.limit ? "The text is too long for \(site.name)." : "Characters, as \(site.name) counts them")
+            if site.supportsDirectPosting && !model.postsDirectly(site) {
+                Button("Log In…") { openSettings() }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                    .help("Log in to \(site.name) in Settings, so the app posts the clip directly")
             }
+            Spacer(minLength: 8)
+            if site.showsCount { count }
             status
             actions
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .confirmationDialog("Delete the \(site.name) post?", isPresented: $confirmsDelete) {
+            Button("Delete", role: .destructive) { Task { await model.deletePosts(on: site) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes the clip post and its reply on \(site.name). The clip stays in the library.")
+        }
     }
 
     private var how: String {
+        if let account = model.accountNames[site] {
+            return model.replyText(on: site) == nil
+                ? "Posts the clip as \(account)"
+                : "Posts as \(account): the clip, then a reply with the links"
+        }
         let place = site.usesBuiltInBrowser && openBrowserTab != nil ? "Post in Browser" : "your browser"
         return site.fillsInText ? "Opens in \(place) with the text filled in" : "Opens in \(place). Paste the text."
     }
 
+    /// The length of the first post and, for a direct post, of the reply.
+    private var count: some View {
+        let count = model.count(on: site)
+        let reply = model.replyCount(on: site)
+        let tooLong = count > site.limit || (reply ?? 0) > site.limit
+        let text = "\(count) / \(site.limit)" + (reply.map { " · reply \($0)" } ?? "")
+        var help = tooLong ? "The text is too long for \(site.name)." : "Characters, as \(site.name) counts them."
+        if let reply { help += " The caption has \(count). The reply with the links has \(reply)." }
+        return Text(text)
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(tooLong ? .orange : .secondary)
+            .help(help)
+    }
+
     @ViewBuilder private var status: some View {
-        if let post = model.post(on: site) {
+        let parts = model.summary?.posts(on: site) ?? []
+        if let step = model.working[site] {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(step).font(.callout).foregroundStyle(.secondary)
+            }
+        } else if let reply = parts.first(where: { $0.part == 2 }), reply.status == .failed,
+                  parts.first?.status == .posted {
+            Label("Reply failed", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .help((reply.error ?? "The reply failed.") + " Post Now sends the reply only.")
+        } else if let post = model.post(on: site) {
             switch post.status {
             case .posted, .marked:
                 Label("Posted", systemImage: "checkmark.circle.fill")
@@ -266,12 +347,23 @@ private struct SiteRow: View {
             Link("View Post", destination: link).font(.callout)
         }
         Menu {
-            Button("Open \(site.name)") { model.open(site, inApp: openBrowserTab) }
+            if model.postsDirectly(site) && model.needsPost(on: site) {
+                Button("Post to \(site.name) Now") { Task { await model.post(on: site) } }
+                    .disabled(model.working[site] != nil || model.isTooLong(on: site))
+            }
+            Button(model.postsDirectly(site) ? "Open \(site.name) in Browser" : "Open \(site.name)") {
+                model.open(site, inApp: openBrowserTab)
+            }
             if post == nil || post?.status == .failed || post?.status == .pending {
                 Button("Mark as Posted") { model.markPosted(site) }
             }
             if post?.status == .marked {
                 Button("Mark as Not Posted") { model.unmarkPosted(site) }
+            }
+            if model.canDelete(on: site) {
+                Divider()
+                Button("Delete Post…", role: .destructive) { confirmsDelete = true }
+                    .disabled(model.working[site] != nil)
             }
         } label: {
             Image(systemName: "ellipsis.circle")

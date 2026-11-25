@@ -116,7 +116,7 @@ struct BrowserTests {
         let log = OpenLog()
         let action = OpenBrowserTabAction { site, url, _ in log.items.append((site, url)) }
 
-        let share = ShareModel(clipId: summary.clip.id!, database: db)
+        let share = ShareModel(clipId: summary.clip.id!, database: db, accounts: FakeAccounts(names: [:]))
         share.openSelected(inApp: action, pasteboard: pasteboard)
         // The first checked site opens last, so its tab shows.
         #expect(log.items.map(\.0) == [.x, .threads])
