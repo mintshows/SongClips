@@ -17,11 +17,23 @@ struct LibraryView: View {
             if let message = model.errorMessage {
                 ErrorBanner(message: message) { model.dismissError() }
             }
+            if let message = model.importMessage {
+                InfoBanner(message: message, systemImage: "icloud.and.arrow.down") { model.dismissImportMessage() }
+            }
             content
         }
         .navigationTitle("Library")
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search the library")
         .toolbar {
+            ToolbarItem {
+                Button {
+                    Task { await model.importOldClips() }
+                } label: {
+                    Label("Import Old Clips", systemImage: "square.and.arrow.down")
+                }
+                .disabled(model.isImporting)
+                .help("Import the clips that the old scripts saved in iCloud Drive › SocialSongClips")
+            }
             ToolbarItem {
                 Button {
                     showsDetail.toggle()
@@ -77,18 +89,25 @@ struct LibraryView: View {
 
     private var filterBar: some View {
         HStack {
-            Picker("Show", selection: $model.filter) {
-                ForEach(LibraryFilter.allCases) { filter in
-                    Text("\(filter.rawValue) \(model.count(for: filter))").tag(filter)
-                }
+            // The segmented filters need about 530 points. In a narrow window they become a menu,
+            // so the grid never pushes the sidebar or the detail panel out of the window.
+            ViewThatFits(in: .horizontal) {
+                filterPicker.pickerStyle(.segmented).fixedSize()
+                filterPicker.pickerStyle(.menu).fixedSize()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            Spacer()
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
+    }
+
+    private var filterPicker: some View {
+        Picker("Show", selection: $model.filter) {
+            ForEach(LibraryFilter.allCases) { filter in
+                Text("\(filter.rawValue) \(model.count(for: filter))").tag(filter)
+            }
+        }
+        .labelsHidden()
     }
 
     private var grid: some View {
@@ -203,6 +222,23 @@ struct PostStateLabel: View {
         case .posted: .green
         case .needsAttention: .orange
         }
+    }
+}
+
+struct InfoBanner: View {
+    var message: String
+    var systemImage: String
+    var onDismiss: () -> Void
+
+    var body: some View {
+        HStack {
+            Image(systemName: systemImage).foregroundStyle(.tint)
+            Text(message).textSelection(.enabled)
+            Spacer()
+            Button("OK", action: onDismiss)
+        }
+        .padding(10)
+        .background(Color.accentColor.opacity(0.1))
     }
 }
 

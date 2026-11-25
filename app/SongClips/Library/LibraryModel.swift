@@ -95,4 +95,44 @@ final class LibraryModel {
     }
 
     func dismissError() { errorMessage = nil }
+
+    // MARK: Old clips (issue #9)
+
+    /// The result of the last import of the old clips, for the banner.
+    private(set) var importMessage: String?
+    private(set) var isImporting = false
+
+    /// Imports the clips from iCloud Drive/SocialSongClips. The automatic import at first launch
+    /// shows no message when it finds nothing.
+    func importOldClips(automatic: Bool = false) async {
+        guard !isImporting else { return }
+        isImporting = true
+        let report = await OldClipImporter(database: database).run()
+        isImporting = false
+        importMessage = Self.importMessage(for: report, automatic: automatic)
+    }
+
+    func dismissImportMessage() { importMessage = nil }
+
+    nonisolated static func importMessage(for report: OldClipImporter.Report, automatic: Bool) -> String? {
+        let place = "iCloud Drive › SocialSongClips"
+        var parts: [String] = []
+        switch (report.imported, report.skipped) {
+        case (0, 0):
+            if automatic && report.failures.isEmpty { return nil }
+            parts.append("No clips from the old scripts were found in \(place).")
+        case (0, let skipped):
+            if automatic && report.failures.isEmpty { return nil }
+            parts.append(skipped == 1 ? "The clip in \(place) is already in the library."
+                                      : "All \(skipped) clips in \(place) are already in the library.")
+        case (let imported, _):
+            parts.append(imported == 1
+                ? "Found 1 clip from the old scripts in \(place). The app copied it and read its links and post history. The original file is unchanged."
+                : "Found \(imported) clips from the old scripts in \(place). The app copied them and read their links and post history. The original files are unchanged.")
+        }
+        if !report.failures.isEmpty {
+            parts.append("Not imported: " + report.failures.joined(separator: "; "))
+        }
+        return parts.joined(separator: " ")
+    }
 }

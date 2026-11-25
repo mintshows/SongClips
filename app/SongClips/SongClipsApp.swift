@@ -18,6 +18,7 @@ struct SongClipsApp: App {
             }
             .frame(minWidth: 960, minHeight: 640)
         }
+        .defaultSize(width: 1240, height: 800)
         .windowToolbarStyle(.unified)
     }
 }

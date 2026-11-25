@@ -55,6 +55,16 @@ struct ContentView: View {
         .navigationTitle(AppInfo.name)
         .tint(.orange)
         .task { await library.observe() }
+        .task {
+            // Issue #9: import the clips from the old scripts once, at first launch.
+            let key = "didImportOldClips"
+            // Not while unit tests run: the tests start the app, and the import changes the real library.
+            guard !UserDefaults.standard.bool(forKey: key),
+                  ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+            await library.importOldClips(automatic: true)
+            UserDefaults.standard.set(true, forKey: key)
+            if library.importMessage != nil { selection = .library }
+        }
         #if DEBUG
         .onAppear {
             // Test hook: -SCOpenLibrary YES opens the Library and selects the newest clip.
