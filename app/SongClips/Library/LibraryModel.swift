@@ -98,9 +98,16 @@ final class LibraryModel {
 
     // MARK: Old clips (issue #9)
 
-    /// The result of the last import of the old clips, for the banner.
-    private(set) var importMessage: String?
+    /// A short result message for the banner, for example after an import or a save to Photos.
+    struct Notice: Equatable {
+        var text: String
+        var systemImage: String
+    }
+
+    private(set) var notice: Notice?
     private(set) var isImporting = false
+    /// The clips that are being saved to Photos now.
+    private(set) var savingToPhotos: Set<Int64> = []
 
     /// Imports the clips from iCloud Drive/SocialSongClips. The automatic import at first launch
     /// shows no message when it finds nothing.
@@ -109,10 +116,25 @@ final class LibraryModel {
         isImporting = true
         let report = await OldClipImporter(database: database).run()
         isImporting = false
-        importMessage = Self.importMessage(for: report, automatic: automatic)
+        notice = Self.importMessage(for: report, automatic: automatic)
+            .map { Notice(text: $0, systemImage: "icloud.and.arrow.down") }
     }
 
-    func dismissImportMessage() { importMessage = nil }
+    func dismissNotice() { notice = nil }
+
+    // MARK: Photos (issue #10)
+
+    func saveToPhotos(_ summary: ClipSummary) async {
+        guard let id = summary.clip.id, let video = summary.render(.video), !savingToPhotos.contains(id) else { return }
+        savingToPhotos.insert(id)
+        defer { savingToPhotos.remove(id) }
+        do {
+            let outcome = try await PhotosSaver.save(video: AppInfo.fileURL(forLibraryPath: video.path))
+            notice = Notice(text: "“\(summary.song.title)”: \(outcome.message)", systemImage: "photo.on.rectangle.angled")
+        } catch {
+            errorMessage = "“\(summary.song.title)” was not added to Photos: \(error.localizedDescription)"
+        }
+    }
 
     nonisolated static func importMessage(for report: OldClipImporter.Report, automatic: Bool) -> String? {
         let place = "iCloud Drive › SocialSongClips"

@@ -20,6 +20,10 @@ struct SongClipsApp: App {
         }
         .defaultSize(width: 1240, height: 800)
         .windowToolbarStyle(.unified)
+
+        Settings {
+            SettingsView()
+        }
     }
 }
 

@@ -20,6 +20,9 @@ final class MakeModel {
     private(set) var step: MakeStep?
     /// The last message from the engine, for example "  using iTunes (In Rainbows)".
     private(set) var lastMessage = ""
+    /// What happened with Photos for the finished clip. Nil while it runs or when the setting is off.
+    private(set) var photosMessage: String?
+    private(set) var isSavingToPhotos = false
     private var job: Task<Void, Never>?
 
     init(draft: ClipDraft, database: AppDatabase) {
@@ -68,7 +71,9 @@ final class MakeModel {
             let records = MadeClip.records(for: request, clipUUID: uuid, result: result)
             let saved = try database.insertClip(records.clip, renders: records.renders)
             step = .done
-            phase = .done(ClipSummary(clip: saved.clip, song: song, source: source, renders: saved.renders, posts: []))
+            let summary = ClipSummary(clip: saved.clip, song: song, source: source, renders: saved.renders, posts: [])
+            phase = .done(summary)
+            if PhotosSettings.isEnabled { await saveToPhotos(summary) }
         } catch {
             try? FileManager.default.removeItem(at: folder)
             if Task.isCancelled || error is CancellationError {
@@ -78,6 +83,18 @@ final class MakeModel {
             }
         }
         job = nil
+    }
+
+    func saveToPhotos(_ summary: ClipSummary) async {
+        guard let video = summary.render(.video) else { return }
+        isSavingToPhotos = true
+        photosMessage = nil
+        do {
+            photosMessage = try await PhotosSaver.save(video: AppInfo.fileURL(forLibraryPath: video.path)).message
+        } catch {
+            photosMessage = "Not added to Photos: \(error.localizedDescription)"
+        }
+        isSavingToPhotos = false
     }
 
     private func show(step newStep: MakeStep?, message: String) {
