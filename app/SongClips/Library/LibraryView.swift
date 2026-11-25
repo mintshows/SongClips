@@ -342,16 +342,10 @@ private struct ClipDetailView: View {
                     }
                 }
 
-                if let caption = summary.clip.caption, !caption.isEmpty {
+                if summary.clip.caption?.isEmpty == false || !summary.clipLinks.urls.isEmpty {
                     section("Links post") {
-                        Text(caption)
-                            .font(.callout)
-                            .textSelection(.enabled)
-                        Button {
-                            copy(caption)
-                        } label: {
-                            Label("Copy the links post", systemImage: "doc.on.doc")
-                        }
+                        LinksPostEditor(summary: summary)
+                            .id(summary.clip.id)
                     }
                 }
 

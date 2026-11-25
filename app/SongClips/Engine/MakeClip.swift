@@ -36,9 +36,11 @@ struct MakeClipResult: Decodable, Sendable, Equatable {
     var seconds: Double?
     /// Where the artwork came from, for example "iTunes (In Rainbows)".
     var artwork: String?
+    /// Every streaming link the engine found, when the links lookup worked.
+    var links: EngineLinks?
 
     enum CodingKeys: String, CodingKey {
-        case output, cover, seconds, artwork
+        case output, cover, seconds, artwork, links
         case shareText = "share_text"
     }
 }
@@ -139,21 +141,31 @@ extension EngineAPI {
 enum MadeClip {
     /// The clip and its render records. Paths become relative to `supportFolder`.
     /// Files outside the clip folder are ignored.
+    /// The links post uses the services in `selection` (the ones checked last), and the links
+    /// text file gets the same text.
     static func records(for request: MakeClipRequest, clipUUID: String, result: MakeClipResult,
+                        selection: Set<LinkService> = LinksPostDefaults.selection(),
                         supportFolder: URL = AppInfo.supportFolder,
                         fileSize: (URL) -> Int64? = Self.fileSize) -> (clip: Clip, renders: [Render]) {
         let look = try? String(data: JSONEncoder().encode(["format": request.format.rawValue]), encoding: .utf8)
+        let clipLinks = result.links.map(ClipLinks.init(engineLinks:))
+        let caption = clipLinks.map {
+            LinksPost.make(artist: request.song.artist, title: request.song.title, links: $0, selected: selection)
+        } ?? result.shareText
         let clip = Clip(uuid: clipUUID, songId: request.song.id!, sourceId: request.source.id,
                         startSeconds: request.startSeconds,
                         lengthSeconds: result.seconds ?? request.lengthSeconds,
                         fadeIn: request.fadeIn, fadeOut: request.fadeOut,
-                        look: look, caption: result.shareText)
+                        look: look, caption: caption, links: clipLinks?.json)
 
         let video = URL(filePath: result.output)
         var files: [(Render.Kind, URL)] = [(.video, video)]
         if let cover = result.cover { files.append((.cover, URL(filePath: cover))) }
         let links = video.deletingPathExtension().appendingPathExtension("txt")
-        if result.shareText != nil { files.append((.links, links)) }
+        if let caption {
+            if caption != result.shareText { try? (caption + "\n").write(to: links, atomically: true, encoding: .utf8) }
+            files.append((.links, links))
+        }
 
         let renders = files.compactMap { kind, url -> Render? in
             guard let path = libraryPath(for: url, in: supportFolder), let bytes = fileSize(url) else { return nil }

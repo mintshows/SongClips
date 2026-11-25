@@ -228,20 +228,10 @@ private struct DoneView: View {
                         Label("Save to Photos", systemImage: "photo.on.rectangle.angled")
                     }
                 }
-                if let caption = summary.clip.caption, !caption.isEmpty {
+                if summary.clip.caption?.isEmpty == false || !summary.clipLinks.urls.isEmpty {
                     GroupBox("Links post") {
-                        ScrollView {
-                            Text(caption)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .frame(maxHeight: 220)
-                    }
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(caption, forType: .string)
-                    } label: {
-                        Label("Copy the links post", systemImage: "doc.on.doc")
+                        LinksPostEditor(summary: summary)
+                            .padding(4)
                     }
                 } else {
                     Text("The streaming links were not found for this song.")

@@ -92,6 +92,7 @@ struct OldClipImporter: Sendable {
                         lengthSeconds: media.duration ?? name?.lengthSeconds ?? 30,
                         look: #"{"format":"\#(format.rawValue)"}"#,
                         caption: linksText, importedFrom: video.path)
+        clip.links = linksText.flatMap { ClipLinks(parsing: $0).json }
         clip.createdAt = created
 
         // Files: copies in clips/<uuid>/, with the original names.
