@@ -26,6 +26,17 @@ struct LibraryView: View {
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search the library")
         .toolbar {
             ToolbarItem {
+                if let selected = model.selected {
+                    ClipShareLink(summary: selected) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    .help("Share the selected clip")
+                } else {
+                    Button {} label: { Label("Share", systemImage: "square.and.arrow.up") }
+                        .disabled(true)
+                }
+            }
+            ToolbarItem {
                 Button {
                     Task { await model.importOldClips() }
                 } label: {
@@ -130,7 +141,8 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func menu(for summary: ClipSummary) -> some View {
-        Button("Show in Finder") { reveal(summary) }
+        ClipShareMenuItems(summary: summary)
+        Divider()
         Button("Save to Photos") { Task { await model.saveToPhotos(summary) } }
         if let caption = summary.clip.caption, !caption.isEmpty {
             Button("Copy the links post") { copy(caption) }
@@ -343,12 +355,11 @@ private struct ClipDetailView: View {
                     }
                 }
 
+                section("Share") {
+                    ClipShareButtons(summary: summary)
+                }
+
                 section("Do more") {
-                    Button {
-                        reveal()
-                    } label: {
-                        Label("Show in Finder", systemImage: "folder")
-                    }
                     Button(action: onSaveToPhotos) {
                         Label(isSavingToPhotos ? "Adding to Photos…" : "Save to Photos",
                               systemImage: "photo.on.rectangle.angled")
@@ -438,11 +449,5 @@ private struct ClipDetailView: View {
             Text(value).textSelection(.enabled)
         }
         .font(.callout)
-    }
-
-    private func reveal() {
-        let file = summary.render(.video).map { AppInfo.fileURL(forLibraryPath: $0.path) }
-            ?? AppInfo.fileURL(forLibraryPath: summary.clip.folderPath)
-        NSWorkspace.shared.activateFileViewerSelecting([file])
     }
 }

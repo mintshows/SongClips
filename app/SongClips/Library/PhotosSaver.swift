@@ -11,8 +11,11 @@ enum PhotosSettings {
     static let albumIDNameKey = "photosAlbumIDName"
 
     /// New clips go to Photos unless the person turns it off.
-    static var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+    static var isEnabled: Bool { isEnabled(in: .standard) }
+
+    static func isEnabled(in defaults: UserDefaults) -> Bool {
+        // bool(forKey:) also reads "NO" from a launch argument (-photosEnabled NO).
+        defaults.object(forKey: enabledKey) == nil ? true : defaults.bool(forKey: enabledKey)
     }
 
     /// The album name from the settings, or the app name when the setting is empty.

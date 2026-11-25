@@ -15,4 +15,15 @@ struct PhotosTests {
         #expect(PhotosSaver.Outcome.savedWithoutAlbum.message.contains("not to an album"))
         #expect(PhotosSaver.Outcome.savedWithoutAlbum.message.contains("System Settings"))
     }
+
+    @Test func enabledByDefaultAndReadsTextValues() throws {
+        let name = "PhotosTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(PhotosSettings.isEnabled(in: defaults))
+        defaults.set("NO", forKey: PhotosSettings.enabledKey)   // the form a launch argument has
+        #expect(!PhotosSettings.isEnabled(in: defaults))
+        defaults.set(true, forKey: PhotosSettings.enabledKey)
+        #expect(PhotosSettings.isEnabled(in: defaults))
+    }
 }

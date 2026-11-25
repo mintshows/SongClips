@@ -143,14 +143,10 @@ struct MakeView: View {
                     .controlSize(.large)
                     .keyboardShortcut(.cancelAction)
             case .done(let summary):
-                if let video = summary.render(.video) {
-                    Button {
-                        NSWorkspace.shared.activateFileViewerSelecting([AppInfo.fileURL(forLibraryPath: video.path)])
-                    } label: {
-                        Label("Show in Finder", systemImage: "folder")
-                    }
-                    .controlSize(.large)
+                HStack(spacing: 8) {
+                    ClipShareButtons(summary: summary)
                 }
+                .fixedSize()
                 Spacer()
                 Button {
                     onNewClip()
