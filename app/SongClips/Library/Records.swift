@@ -55,7 +55,10 @@ struct Clip: Codable, Sendable, Identifiable, Equatable, FetchableRecord, Mutabl
     var fadeOut: Double = 0
     /// Template and lyric settings as JSON (M3, M4).
     var look: String?
+    /// The links post text (the reply with the streaming links). People can edit it.
     var caption: String?
+    /// All streaming links found for the song, as ClipLinks JSON. Nil for clips made before issue #48.
+    var links: String?
     /// Original file path for clips imported from the old scripts (issue #9).
     var importedFrom: String?
     var createdAt = Date()

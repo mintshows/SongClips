@@ -93,6 +93,11 @@ final class AppDatabase: Sendable {
                 t.uniqueKey(["clipId", "platform", "part"])
             }
         }
+        migrator.registerMigration("v2: clip links") { db in
+            // All streaming links found for the clip, as ClipLinks JSON (issue #48).
+            try db.alter(table: "clip") { t in t.add(column: "links", .text) }
+        }
+
         return migrator
     }
 }
@@ -164,6 +169,15 @@ extension AppDatabase {
                 try post.insert(db)
             }
             return (clip, saved)
+        }
+    }
+
+    /// Saves an edited links post: the clip caption and its links text file.
+    func updateCaption(clipId: Int64, caption: String) throws {
+        try writer.write { db in
+            guard var clip = try Clip.fetchOne(db, id: clipId) else { return }
+            clip.caption = caption
+            try clip.update(db)
         }
     }
 

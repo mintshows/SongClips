@@ -183,6 +183,45 @@ def spotify_api(isrc: str | None, artist: str, song: str) -> str | None:
     return None
 
 
+def _match_key(s: str, drop_brackets: bool = False) -> str:
+    """'Weird Fishes/ Arpeggi' -> 'weird fishes arpeggi'. With drop_brackets, '(Remastered)' goes too."""
+    if drop_brackets:
+        s = re.sub(r"\s*[(\[].*?[)\]]", "", s or "")
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", s.lower())).strip()
+
+
+def bandcamp_search(artist: str, song: str, album: str | None = None) -> str | None:
+    """A Bandcamp track URL from the artist's own page, or None.
+
+    Many Bandcamp uploads use the artist name for covers and bootlegs, so a result must match
+    the artist and the exact title, and also come from the artist's subdomain
+    (radiohead.bandcamp.com) or from the same album as iTunes. The search page needs
+    JavaScript, so this uses the JSON endpoint of the search box."""
+    body = json.dumps({"search_text": f"{artist} {song}", "search_filter": "t",
+                       "full_page": False, "fan_id": None}).encode()
+    req = urllib.request.Request(
+        "https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic", data=body,
+        headers={**UA_BROWSER, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            results = json.load(r).get("auto", {}).get("results", [])
+    except Exception as ex:  # noqa: BLE001
+        log(f"  Bandcamp search failed: {ex}"); return None
+    want_artist = _match_key(artist)
+    titles = {_match_key(song), _match_key(song, drop_brackets=True)}
+    want_album = {_match_key(album or ""), _match_key(album or "", drop_brackets=True)} - {""}
+    for item in results:
+        url = (item.get("item_url_path") or "").split("?")[0]
+        if not (item.get("type") == "t" and url and _match_key(item.get("band_name", "")) == want_artist
+                and _match_key(item.get("name", "")) in titles):
+            continue
+        subdomain = urllib.parse.urlsplit(url).netloc.split(".")[0]
+        if subdomain == want_artist.replace(" ", "") or _match_key(item.get("album_name") or "") in want_album:
+            return url
+    return None
+
+
 def songlink_page(url: str) -> tuple[str | None, dict[str, str]]:
     """Fetch a song.link page; return (canonical pageUrl, {platform: url})."""
     try:
@@ -243,6 +282,11 @@ def get_links(artist: str, song: str, itunes: dict | None = None, album: str | N
         page, l = songlink_page(f"https://song.link/s/{sid}")
         if page: pages["spotify"] = page
         for k, v in l.items(): links.setdefault(k, v)
+
+    if "bandcamp" not in links:
+        bc = bandcamp_search(itunes.get("artistName", artist), itunes.get("trackName", song),
+                             album or itunes.get("collectionName"))
+        if bc: links["bandcamp"] = bc
 
     if not youtube_url and search_youtube:
         youtube_url = youtube_search(artist, song, secs)
