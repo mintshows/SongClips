@@ -40,6 +40,12 @@ struct ClipView: View {
         }
         .navigationTitle("Choose the clip")
         .task { await model.prepare() }
+        #if DEBUG
+        // Test hook: -SCAutoMake YES presses Next when the audio is ready.
+        .onChange(of: model.phase == .ready) { _, ready in
+            if ready, UserDefaults.standard.bool(forKey: "SCAutoMake") { onNext(model.draft) }
+        }
+        #endif
         .onDisappear { model.stop() }
     }
 

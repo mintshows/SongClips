@@ -1,0 +1,94 @@
+import Foundation
+
+/// State of the Make screen: runs the engine, follows its steps and saves the clip in the library.
+@Observable @MainActor
+final class MakeModel {
+    enum Phase: Equatable {
+        case choosing
+        case making
+        case done(ClipSummary)
+        case failed(String)
+    }
+
+    let draft: ClipDraft
+    private let database: AppDatabase
+
+    var format: ClipFormat = .vertical
+    private(set) var phase: Phase = .choosing
+    private(set) var song: Song?
+    /// The step that runs now. Nil before the first step.
+    private(set) var step: MakeStep?
+    /// The last message from the engine, for example "  using iTunes (In Rainbows)".
+    private(set) var lastMessage = ""
+    private var job: Task<Void, Never>?
+
+    init(draft: ClipDraft, database: AppDatabase) {
+        self.draft = draft
+        self.database = database
+        song = try? database.song(id: draft.songId)
+    }
+
+    var isMaking: Bool { phase == .making }
+
+    func make() {
+        guard !isMaking else { return }
+        phase = .making
+        step = nil
+        lastMessage = ""
+        job = Task { await run() }
+    }
+
+    func cancel() {
+        job?.cancel()
+        job = nil
+    }
+
+    private func run() async {
+        let uuid = UUID().uuidString
+        let folder = AppInfo.clipsFolder.appending(path: uuid, directoryHint: .isDirectory)
+        do {
+            guard let song = try database.song(id: draft.songId),
+                  let source = try database.source(id: draft.sourceId) else {
+                throw EngineError(message: "The song is no longer in the library.")
+            }
+            let audio = source.audioPath
+                .map(AppInfo.fileURL(forLibraryPath:))
+                .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+            let request = MakeClipRequest(
+                song: song, source: source,
+                startSeconds: draft.startSeconds, lengthSeconds: draft.lengthSeconds,
+                fadeIn: draft.fadeIn, fadeOut: draft.fadeOut, format: format,
+                audioFile: audio, outputFolder: folder)
+
+            let result = try await EngineAPI.makeClip(request) { step, message in
+                Task { @MainActor [weak self] in self?.show(step: step, message: message) }
+            }
+            try Task.checkCancellation()
+
+            let records = MadeClip.records(for: request, clipUUID: uuid, result: result)
+            let saved = try database.insertClip(records.clip, renders: records.renders)
+            step = .done
+            phase = .done(ClipSummary(clip: saved.clip, song: song, renders: saved.renders, posts: []))
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            if Task.isCancelled || error is CancellationError {
+                phase = .choosing
+            } else {
+                phase = .failed(error.localizedDescription)
+            }
+        }
+        job = nil
+    }
+
+    private func show(step newStep: MakeStep?, message: String) {
+        guard isMaking else { return }
+        if let newStep { step = newStep }
+        let text = message.trimmingCharacters(in: .whitespaces)
+        if !text.isEmpty { lastMessage = text }
+    }
+
+    func tryAgain() {
+        phase = .choosing
+        make()
+    }
+}
