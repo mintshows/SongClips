@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Style screen (issue #20): a large preview and the controls for the look of the video.
 /// It is the first phase of the Make screen.
@@ -9,6 +10,10 @@ struct StyleView: View {
     var seconds: Double
 
     @State private var playing = false
+    @State private var choosingImage = false
+    /// The use of the next image file that the user chooses.
+    @State private var nextUse: OwnImage.Use = .background
+    @State private var imageError: String?
 
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
@@ -22,6 +27,59 @@ struct StyleView: View {
             .scrollIndicators(.automatic)
         }
         .padding(20)
+        .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
+            switch result {
+            case .success(let url): useImage(url, as: nextUse)
+            case .failure(let error): imageError = error.localizedDescription
+            }
+        }
+        .alert("The image was not added", isPresented: Binding(get: { imageError != nil }, set: { if !$0 { imageError = nil } })) {
+            Button("OK") { imageError = nil }
+        } message: {
+            Text(imageError ?? "")
+        }
+    }
+
+    /// Copies the image file into the library and puts it in the style.
+    private func useImage(_ url: URL, as use: OwnImage.Use) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            style.setOwnImage(try OwnImage.importFile(url, use: use))
+        } catch {
+            imageError = error.localizedDescription
+        }
+    }
+
+    private func chooseImage(as use: OwnImage.Use) {
+        nextUse = use
+        choosingImage = true
+    }
+
+    /// "Your image" without an image opens the file panel first.
+    private var background: Binding<ClipStyle.Background> {
+        Binding {
+            style.background
+        } set: { value in
+            if value != .ownImage {
+                style.background = value
+            } else if var image = style.ownImage {
+                image.use = .background
+                style.setOwnImage(image)
+            } else {
+                chooseImage(as: .background)
+            }
+        }
+    }
+
+    private var ownImageUse: Binding<OwnImage.Use> {
+        Binding {
+            style.ownImage?.use ?? .background
+        } set: { use in
+            guard var image = style.ownImage else { return }
+            image.use = use
+            style.setOwnImage(image)
+        }
     }
 
     // MARK: Preview
@@ -34,6 +92,12 @@ struct StyleView: View {
                     .frame(width: box.size.width, height: box.size.height)
                     .animation(.default, value: style)
             }
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = urls.first else { return false }
+                useImage(url, as: style.ownImage?.use ?? .background)
+                return true
+            }
+            .help("Drop an image file here to use it in the video.")
             HStack(spacing: 10) {
                 Button {
                     playing.toggle()
@@ -64,11 +128,48 @@ struct StyleView: View {
             }
 
             section("Background") {
-                Picker("Background", selection: $style.background) {
+                Picker("Background", selection: background) {
                     ForEach(ClipStyle.Background.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+            }
+
+            section("Your image") {
+                if let image = style.ownImage {
+                    HStack(spacing: 10) {
+                        Image(nsImage: content.ownImage ?? NSImage())
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 40, height: 40)
+                            .background(.quaternary)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .accessibilityHidden(true)
+                        Text(image.name)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Button("Change…") { chooseImage(as: image.use) }
+                        Button("Remove") { style.setOwnImage(nil) }
+                    }
+                    Picker("Use it as", selection: ownImageUse) {
+                        ForEach(OwnImage.Use.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    if content.ownImage == nil {
+                        Label("The image file is missing. The video uses the album art.", systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    HStack {
+                        Button("Choose an Image…") { chooseImage(as: .background) }
+                        Text("Or drop an image file on the preview.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             section("Art size") {
@@ -105,7 +206,7 @@ struct StyleView: View {
             section("Highlight") {
                 HStack(spacing: 10) {
                     ForEach(ClipStyle.Highlight.allCases) { highlight in
-                        Swatch(color: highlight.color(in: content.palette), label: highlight.label,
+                        Swatch(color: highlight.color(in: content.palette(for: style)), label: highlight.label,
                                selected: style.highlight == highlight) { style.highlight = highlight }
                     }
                 }
@@ -116,7 +217,7 @@ struct StyleView: View {
             }
 
             HStack {
-                Text("Colors come from the album art. The next clip starts with this look.")
+                Text("Colors come from the album art, or from your image when it is the cover art. The next clip starts with this look.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

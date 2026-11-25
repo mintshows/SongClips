@@ -16,9 +16,17 @@ struct ClipThread: Equatable, Sendable {
     var cover: URL?
     var artist: String
     var title: String
+    /// The use of the image of the user in the clip style. Then the cover is that image.
+    var ownImage: OwnImage.Use? = nil
 
-    var videoAlt: String { "Audio clip of \"\(title)\" by \(artist), shown over the album art." }
-    var coverAlt: String { "Album art for \"\(title)\" by \(artist)." }
+    var videoAlt: String {
+        ownImage == .cover ? "Audio clip of \"\(title)\" by \(artist), shown over a picture."
+            : "Audio clip of \"\(title)\" by \(artist), shown over the album art."
+    }
+
+    var coverAlt: String {
+        ownImage == nil ? "Album art for \"\(title)\" by \(artist)." : "Picture for \"\(title)\" by \(artist)."
+    }
 
     /// The thread for a clip and its Share screen draft. Nil when the clip has no video.
     static func make(summary: ClipSummary, draft: ShareDraft) -> ClipThread? {
@@ -31,7 +39,8 @@ struct ClipThread: Equatable, Sendable {
                           reply: draft.addLinks && !links.isEmpty ? links : nil,
                           cover: summary.render(.cover).map { AppInfo.fileURL(forLibraryPath: $0.path) },
                           artist: summary.song.artist,
-                          title: summary.song.title)
+                          title: summary.song.title,
+                          ownImage: summary.style.ownImage?.use)
     }
 }
 

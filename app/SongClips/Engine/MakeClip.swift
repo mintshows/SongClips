@@ -154,6 +154,7 @@ extension EngineAPI {
         }
         var result = try decodeResult(data)
         result.seconds = try await renderVideo(request, result: result) { onStep(.render, $0) }
+        useOwnCover(request.style, result: &result)
         onStep(.links, "Finding streaming links…")
         var finder = links ?? SongLinkFinder.app()
         finder.log = { onStep(nil, $0) }
@@ -184,11 +185,27 @@ extension EngineAPI {
 
     @MainActor private static func scene(cover: URL?, request: MakeClipRequest) throws -> ClipRenderer.Scene {
         let art = cover.flatMap { NSImage(contentsOf: $0) }
-        let content = ClipContent(art: art, artist: request.song.artist, title: request.song.title)
+        // A missing image file of the user gives the album art and the blurred background.
+        let content = ClipContent(art: art, artist: request.song.artist, title: request.song.title,
+                                  ownImage: request.style.ownImage?.load())
         guard let scene = ClipFrame.scene(content, style: request.style) else {
             throw EngineError(message: "The frame of the video could not be drawn.")
         }
         return scene
+    }
+
+    /// With an image of the user in the style, the cover file of the clip (the image of the
+    /// posts and of the Library) is that image, in place of the album art. The frame is drawn
+    /// before this, because it needs the album art. A missing image file keeps the album art.
+    static func useOwnCover(_ style: ClipStyle, result: inout MakeClipResult, supportFolder: URL = AppInfo.supportFolder) {
+        guard let own = style.ownImage else { return }
+        let image = supportFolder.appending(path: own.path)
+        guard FileManager.default.fileExists(atPath: image.path) else { return }
+        let cover = result.cover.map { URL(filePath: $0) }
+            ?? URL(filePath: result.output).deletingPathExtension().appendingPathExtension("jpg")
+        try? FileManager.default.removeItem(at: cover)
+        guard (try? FileManager.default.copyItem(at: image, to: cover)) != nil else { return }
+        result.cover = cover.path
     }
 
     static func decodeResult(_ data: Data) throws -> MakeClipResult {

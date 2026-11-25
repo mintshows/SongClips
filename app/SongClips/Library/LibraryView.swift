@@ -451,6 +451,7 @@ private struct ClipDetailView: View {
         }
         let style = summary.style
         var parts = [format.label, style.layout.label]
+        if style.usesOwnCover { parts.append("Your image as cover art") }
         if style.layout != .typeOnly || style.background != .blurredArt { parts.append(style.background.label) }
         if style.layout.usesArtSize && style.artSize != .medium { parts.append("Art \(style.artSize.label)") }
         if style.font != .sans { parts.append(style.font.label) }
