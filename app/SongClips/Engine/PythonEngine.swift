@@ -36,9 +36,17 @@ enum PythonEngine {
             ) { line in onEvent?(event(from: line)) }
             return output.stdout
         } catch let failure as ProcessFailure {
-            let message = failure.lastLine.map { event(from: $0).message }
+            let message = failure.lastLine.map { plainMessage(event(from: $0).message) }
             throw EngineError(message: message ?? "The engine stopped with code \(failure.status).")
         }
+    }
+
+    /// The engine message without its leading emoji or arrows, with a capital first letter.
+    /// "🍎 looking up album …" -> "Looking up album …". The app shows SF Symbols instead.
+    static func plainMessage(_ message: String) -> String {
+        let text = message.drop { !($0.isLetter || $0.isNumber || $0 == "/" || $0 == "\"" || $0 == "(") }
+        guard let first = text.first else { return "" }
+        return first.uppercased() + text.dropFirst()
     }
 
     /// JSON lines become events; any other line (for example a Python traceback) becomes a log event.

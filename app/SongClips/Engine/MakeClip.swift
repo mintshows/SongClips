@@ -96,6 +96,18 @@ enum MakeStep: String, CaseIterable, Sendable {
         }
     }
 
+    /// The SF Symbol for the step.
+    var symbol: String {
+        switch self {
+        case .lookup: "opticaldisc"
+        case .download: "scissors"
+        case .artwork: "photo"
+        case .render: "film"
+        case .links: "link"
+        case .done: "checkmark.circle"
+        }
+    }
+
     /// The share of the work that is complete when this step starts.
     var fraction: Double {
         Double(Self.allCases.firstIndex(of: self)!) / Double(Self.allCases.count - 1)
@@ -108,7 +120,7 @@ extension EngineAPI {
                          onStep: @escaping @Sendable (MakeStep?, String) -> Void) async throws -> MakeClipResult {
         try FileManager.default.createDirectory(at: request.outputFolder, withIntermediateDirectories: true)
         let data = try await PythonEngine.run(request.arguments) { event in
-            onStep(event.step.flatMap(MakeStep.init(rawValue:)), event.message)
+            onStep(event.step.flatMap(MakeStep.init(rawValue:)), PythonEngine.plainMessage(event.message))
         }
         let result: MakeClipResult
         do {

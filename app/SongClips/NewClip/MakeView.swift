@@ -172,18 +172,22 @@ private struct StepRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            Image(systemName: step.symbol)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(order == currentOrder ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .symbolEffect(.pulse, isActive: order == currentOrder)
+                .frame(width: 22)
+            Text(step.label)
+                .foregroundStyle(order > currentOrder ? .secondary : .primary)
+            Spacer()
             Group {
                 if order < currentOrder {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 } else if order == currentOrder {
                     ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "circle").foregroundStyle(.tertiary)
                 }
             }
             .frame(width: 18)
-            Text(step.label)
-                .foregroundStyle(order > currentOrder ? .secondary : .primary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityValue(order < currentOrder ? "Complete" : order == currentOrder ? "Running" : "Waiting")
