@@ -8,7 +8,9 @@ final class ShareModel {
     let clipId: Int64
     let database: AppDatabase
     private let defaults: UserDefaults
-    private let accounts: any PostingAccounts
+    /// Runs the direct posts. The Library uses the same center.
+    let posting: PostingCenter
+    private var accounts: any PostingAccounts { posting.accounts }
 
     private(set) var summary: ClipSummary?
     var draft: ShareDraft
@@ -21,14 +23,16 @@ final class ShareModel {
     /// The account of each site that posts directly, for example "@name.bsky.social".
     private(set) var accountNames: [SocialSite: String] = [:]
     /// What each site does now while a post goes out, for example "Uploading the video…".
-    private(set) var working: [SocialSite: String] = [:]
+    var working: [SocialSite: String] { posting.steps(clipId: clipId) }
 
+    /// Give `posting` to share the posts that go on now with the other screens. Without it, the
+    /// model makes its own center with `accounts`.
     init(clipId: Int64, database: AppDatabase, defaults: UserDefaults = .standard,
-         accounts: (any PostingAccounts)? = nil) {
+         accounts: (any PostingAccounts)? = nil, posting: PostingCenter? = nil) {
         self.clipId = clipId
         self.database = database
         self.defaults = defaults
-        self.accounts = accounts ?? AppAccounts(defaults: defaults)
+        self.posting = posting ?? PostingCenter(database: database, accounts: accounts ?? AppAccounts(defaults: defaults))
         let summary = try? database.clipSummary(id: clipId)
         self.summary = summary
         draft = ShareDraft(json: summary?.clip.shareDraft, defaults: defaults)
@@ -196,29 +200,20 @@ final class ShareModel {
             return
         }
         saveDraft()
-        working[site] = "Starting…"
-        defer { working[site] = nil }
         do {
-            let poster = try accounts.poster(for: site)
-            try await ThreadPosting(database: database).post(
-                thread, clipId: clipId, existing: summary.posts(on: site), with: poster
-            ) { [weak self] text in self?.working[site] = text }
+            try await posting.post(thread, clipId: clipId, on: site)
             message = "Posted to \(site.name)."
-            refreshSummary()
         } catch {
             errorMessage = "\(site.name): \(error.localizedDescription)"
-            refreshSummary()
         }
+        refreshSummary()
     }
 
     /// Deletes the clip thread on the site, then removes its records from the library.
     func deletePosts(on site: SocialSite) async {
-        guard working[site] == nil, let summary else { return }
-        working[site] = "Deleting…"
-        defer { working[site] = nil }
+        guard working[site] == nil else { return }
         do {
-            let poster = try accounts.poster(for: site)
-            try await ThreadPosting(database: database).delete(clipId: clipId, existing: summary.posts(on: site), with: poster)
+            try await posting.delete(clipId: clipId, on: site)
             message = "The \(site.name) post is deleted."
         } catch {
             errorMessage = "\(site.name): the post was not deleted. \(error.localizedDescription)"
@@ -228,7 +223,7 @@ final class ShareModel {
 
     /// True when the post on the site went out through the app, so the app can delete it.
     func canDelete(on site: SocialSite) -> Bool {
-        postsDirectly(site) && (summary?.posts(on: site) ?? []).contains { $0.status == .posted && RemotePost($0) != nil }
+        postsDirectly(site) && summary?.hasDirectPost(on: site) == true
     }
 
     /// Reads the clip again. `observe()` does this too, but it does not run in the tests.

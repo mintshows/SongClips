@@ -21,6 +21,7 @@ struct NewClipFlow: View {
     @Bindable var model: FindModel
     @Binding var path: [NewClipRoute]
     @Environment(\.appDatabase) private var database
+    @Environment(\.postingCenter) private var posting
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -45,7 +46,7 @@ struct NewClipFlow: View {
                     }
                 case .share(let clipId):
                     if let database {
-                        ShareView(clipId: clipId, database: database)
+                        ShareView(clipId: clipId, database: database, posting: posting)
                     }
                 }
             }

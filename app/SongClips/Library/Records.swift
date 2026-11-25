@@ -149,8 +149,9 @@ struct ClipSummary: Decodable, Sendable, Equatable, FetchableRecord {
         posts.filter { $0.platform == site.rawValue }.sorted { $0.part < $1.part }
     }
 
+    /// A failed post, or a post that did not finish, needs attention.
     var postState: PostState {
-        if posts.contains(where: { $0.status == .failed }) { return .needsAttention }
+        if posts.contains(where: { $0.status == .failed || $0.status == .pending }) { return .needsAttention }
         let sites = Set(posts.filter { $0.status == .posted || $0.status == .marked }.map(\.platform))
         return sites.isEmpty ? .notPosted : .posted(sites: sites.count)
     }
