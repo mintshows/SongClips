@@ -12,9 +12,11 @@ struct ClipTarget: Hashable {
 enum NewClipRoute: Hashable {
     case clip(ClipTarget)
     case make(ClipDraft)
+    /// The Share screen for a made clip (its library ID).
+    case share(Int64)
 }
 
-/// The New clip steps: Find, Clip, then Make. Style (M3) and Share (M2) come later.
+/// The New clip steps: Find, Clip, Make, then Share. Style (M3) comes later.
 struct NewClipFlow: View {
     @Bindable var model: FindModel
     @Binding var path: [NewClipRoute]
@@ -37,7 +39,13 @@ struct NewClipFlow: View {
                     if let database {
                         MakeView(draft: draft, database: database) {
                             path.removeAll()
+                        } onShare: { clipId in
+                            path.append(.share(clipId))
                         }
+                    }
+                case .share(let clipId):
+                    if let database {
+                        ShareView(clipId: clipId, database: database)
                     }
                 }
             }

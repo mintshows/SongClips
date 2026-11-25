@@ -97,6 +97,10 @@ final class AppDatabase: Sendable {
             // All streaming links found for the clip, as ClipLinks JSON (issue #48).
             try db.alter(table: "clip") { t in t.add(column: "links", .text) }
         }
+        migrator.registerMigration("v3: share draft") { db in
+            // The Share screen state for the clip, as ShareDraft JSON (issue #13).
+            try db.alter(table: "clip") { t in t.add(column: "shareDraft", .text) }
+        }
 
         return migrator
     }
@@ -181,6 +185,31 @@ extension AppDatabase {
         }
     }
 
+    /// Saves the Share screen state of the clip.
+    func saveShareDraft(clipId: Int64, draft: ShareDraft) throws {
+        try writer.write { db in
+            guard var clip = try Clip.fetchOne(db, id: clipId) else { return }
+            clip.shareDraft = draft.json
+            try clip.update(db)
+        }
+    }
+
+    /// Records a post that the user made in a browser. An existing record for the site is replaced.
+    @discardableResult
+    func markPosted(clipId: Int64, site: SocialSite, url: String? = nil, at date: Date = Date()) throws -> Post {
+        try savePost(Post(clipId: clipId, platform: site.rawValue, status: .marked, url: url, postedAt: date))
+    }
+
+    /// Removes the records that the user made with Mark as Posted. Records of direct posts stay.
+    func unmarkPosted(clipId: Int64, site: SocialSite) throws {
+        _ = try writer.write { db in
+            try Post
+                .filter(Column("clipId") == clipId && Column("platform") == site.rawValue)
+                .filter(Column("status") == Post.Status.marked.rawValue)
+                .deleteAll(db)
+        }
+    }
+
     /// Inserts the post, or replaces the stored one for the same clip, site and part.
     @discardableResult
     func savePost(_ post: Post) throws -> Post {
@@ -241,6 +270,17 @@ extension AppDatabase {
         ValueObservation
             .tracking { db in try Self.clipSummaries.fetchAll(db) }
             .values(in: writer)
+    }
+
+    /// One clip summary now, then again after each change. Nil after the clip is deleted.
+    func observeClipSummary(id: Int64) -> AsyncValueObservation<ClipSummary?> {
+        ValueObservation
+            .tracking { db in try Self.clipSummaries.filter(Column("id") == id).fetchOne(db) }
+            .values(in: writer)
+    }
+
+    func clipSummary(id: Int64) throws -> ClipSummary? {
+        try writer.read { db in try Self.clipSummaries.filter(Column("id") == id).fetchOne(db) }
     }
 
     func song(id: Int64) throws -> Song? {
