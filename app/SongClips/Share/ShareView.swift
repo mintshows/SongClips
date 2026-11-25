@@ -36,6 +36,7 @@ struct SiteIcon: View {
 /// Until direct posting comes (#14, #15), each site opens in the browser with the text.
 struct ShareView: View {
     @State private var model: ShareModel
+    @Environment(\.openBrowserTab) private var openBrowserTab
 
     init(clipId: Int64, database: AppDatabase) {
         _model = State(initialValue: ShareModel(clipId: clipId, database: database))
@@ -189,7 +190,7 @@ struct ShareView: View {
             }
             .controlSize(.large)
             Button {
-                model.openSelected()
+                model.openSelected(inApp: openBrowserTab)
             } label: {
                 let sites = model.sitesToOpen
                 Label(sites.count == 1 ? "Open \(sites[0].name)" : "Open \(sites.count) Sites", systemImage: "safari")
@@ -206,6 +207,7 @@ struct ShareView: View {
 private struct SiteRow: View {
     var site: SocialSite
     @Bindable var model: ShareModel
+    @Environment(\.openBrowserTab) private var openBrowserTab
 
     var body: some View {
         HStack(spacing: 12) {
@@ -235,7 +237,8 @@ private struct SiteRow: View {
     }
 
     private var how: String {
-        site.fillsInText ? "Opens in your browser with the text filled in" : "Opens in your browser. Paste the text."
+        let place = site.usesBuiltInBrowser && openBrowserTab != nil ? "Post in Browser" : "your browser"
+        return site.fillsInText ? "Opens in \(place) with the text filled in" : "Opens in \(place). Paste the text."
     }
 
     @ViewBuilder private var status: some View {
@@ -263,7 +266,7 @@ private struct SiteRow: View {
             Link("View Post", destination: link).font(.callout)
         }
         Menu {
-            Button("Open \(site.name)") { model.open(site) }
+            Button("Open \(site.name)") { model.open(site, inApp: openBrowserTab) }
             if post == nil || post?.status == .failed || post?.status == .pending {
                 Button("Mark as Posted") { model.markPosted(site) }
             }

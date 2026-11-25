@@ -80,13 +80,22 @@ final class ShareModel {
 
     var videoURL: URL? { summary.flatMap(ClipSharing.videoURL(of:)) }
 
-    /// Copies the text, then opens the page that starts a new post.
-    func open(_ site: SocialSite, pasteboard: NSPasteboard = .general) {
+    /// Copies the text, then opens the page that starts a new post. X, Threads, Instagram and
+    /// Facebook open in the Post in Browser screen when `inApp` is given, the other sites in the
+    /// default browser.
+    func open(_ site: SocialSite, inApp: OpenBrowserTabAction? = nil, pasteboard: NSPasteboard = .general) {
         copyText(to: pasteboard)
         let server = defaults.string(forKey: MastodonServer.key) ?? ""
         guard let url = site.composeURL(text: postText, mastodonServer: server) else { return }
-        NSWorkspace.shared.open(url)
         opened.insert(site)
+        if site.usesBuiltInBrowser, let inApp {
+            inApp(site, url: url, clipId: clipId)
+            message = site.fillsInText
+                ? "\(site.name) opened in Post in Browser with the text filled in."
+                : "\(site.name) opened in Post in Browser. The text is copied: paste it."
+            return
+        }
+        NSWorkspace.shared.open(url)
         message = site.fillsInText
             ? "\(site.name) opened with the text filled in. Drag the video into the post."
             : "\(site.name) opened. The text is copied: paste it, then drag the video into the post."
@@ -100,15 +109,19 @@ final class ShareModel {
         }
     }
 
-    /// Opens each checked site that has no post yet, and shows the video in Finder, so you can
-    /// drag it into each post.
-    func openSelected(pasteboard: NSPasteboard = .general) {
+    /// Opens each checked site that has no post yet. When a site opens in the default browser,
+    /// Finder shows the video, so you can drag it into the post.
+    func openSelected(inApp: OpenBrowserTabAction? = nil, pasteboard: NSPasteboard = .general) {
         let sites = sitesToOpen
         guard !sites.isEmpty else { return }
-        for site in sites { open(site, pasteboard: pasteboard) }
-        if let videoURL { ClipSharing.showInFinder(videoURL) }
+        let inAppSites = inApp == nil ? [] : sites.filter(\.usesBuiltInBrowser)
+        let outside = sites.filter { !inAppSites.contains($0) }
+        for site in outside { open(site, pasteboard: pasteboard) }
+        if !outside.isEmpty, let videoURL { ClipSharing.showInFinder(videoURL) }
+        // The last site that opens is the tab that shows, so the first site opens last.
+        for site in inAppSites.reversed() { open(site, inApp: inApp, pasteboard: pasteboard) }
         if sites.count > 1 {
-            message = "\(sites.count) sites opened in your browser. The text is copied. Drag the video into each post, then mark each one as posted."
+            message = "\(sites.count) sites opened. The text is copied. Add the video to each post, then mark each one as posted."
         }
     }
 
@@ -147,7 +160,8 @@ final class ShareModel {
         if !tooLong.isEmpty {
             return "The text is too long for " + ListFormatter.localizedString(byJoining: tooLong.map(\.name)) + "."
         }
-        return "Opens " + ListFormatter.localizedString(byJoining: sites.map(\.name))
-            + " in your browser. Direct posting to Bluesky and Mastodon comes in a later update."
+        let opens = "Opens " + ListFormatter.localizedString(byJoining: sites.map(\.name)) + "."
+        let direct = sites.contains(.bluesky) || sites.contains(.mastodon)
+        return direct ? opens + " Direct posting to Bluesky and Mastodon comes in a later update." : opens
     }
 }

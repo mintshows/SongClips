@@ -1,0 +1,117 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// The Post in Browser screen: one tab for each site, and the clip to post. Issue #16.
+/// The app keeps one model, so the pages stay while you use the other screens.
+@Observable @MainActor
+final class BrowserModel {
+    let database: AppDatabase
+    var selectedSite: SocialSite = .x
+    /// The clip to post. Its video goes to the site when the site asks for a file.
+    var clipId: Int64? { didSet { updateUploadFile() } }
+    var errorMessage: String?
+
+    /// Not observed: `tab(for:)` adds a tab while the view draws. Each tab is observable itself.
+    @ObservationIgnored private(set) var tabs: [SocialSite: BrowserTab] = [:]
+    /// The clip summary, kept current by `LibraryModel` through `update(summaries:)`.
+    private(set) var clip: ClipSummary?
+
+    init(database: AppDatabase) {
+        self.database = database
+    }
+
+    /// The tab of a site. It is made the first time it is needed.
+    func tab(for site: SocialSite) -> BrowserTab {
+        if let tab = tabs[site] { return tab }
+        let tab = BrowserTab(site: site)
+        tab.fileForUpload = videoURL
+        tabs[site] = tab
+        return tab
+    }
+
+    /// Follows the library, so the clip and its post status stay current.
+    func update(summaries: [ClipSummary]) {
+        clip = clipId.flatMap { id in summaries.first { $0.clip.id == id } }
+        if clipId != nil, clip == nil { clipId = nil }
+        updateUploadFile()
+    }
+
+    func choose(_ summary: ClipSummary) {
+        clip = summary
+        clipId = summary.clip.id
+    }
+
+    /// Opens a page of a site for a clip (from the Share screen).
+    func open(_ site: SocialSite, url: URL, clipId: Int64, summaries: [ClipSummary]) {
+        self.clipId = clipId
+        update(summaries: summaries)
+        selectedSite = site
+        tab(for: site).load(url)
+    }
+
+    // MARK: Clip
+
+    var videoURL: URL? { clip.flatMap(ClipSharing.videoURL(of:)) }
+
+    private func updateUploadFile() {
+        for tab in tabs.values { tab.fileForUpload = videoURL }
+    }
+
+    /// The text of the post: the caption from the Share screen and the streaming links.
+    var postText: String {
+        guard let clip else { return "" }
+        return ShareDraft(json: clip.clip.shareDraft).text(linksPost: clip.clip.caption)
+    }
+
+    func copyText(to pasteboard: NSPasteboard = .general) {
+        pasteboard.clearContents()
+        pasteboard.setString(postText, forType: .string)
+    }
+
+    // MARK: Post status
+
+    func post(on site: SocialSite) -> Post? { clip?.post(on: site) }
+
+    func isPosted(on site: SocialSite) -> Bool {
+        guard let status = post(on: site)?.status else { return false }
+        return status == .posted || status == .marked
+    }
+
+    /// The address of the post to keep with Mark as Posted: the page of the tab, when that page
+    /// is one post.
+    func suggestedPostURL(for site: SocialSite) -> String {
+        guard let url = tabs[site]?.url, site.isPostURL(url) else { return "" }
+        return url.absoluteString
+    }
+
+    func markPosted(on site: SocialSite, url: String) {
+        guard let clipId else { return }
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try database.markPosted(clipId: clipId, site: site, url: trimmed.isEmpty ? nil : trimmed)
+        } catch {
+            errorMessage = "The post was not recorded: \(error.localizedDescription)"
+        }
+    }
+
+    func unmarkPosted(on site: SocialSite) {
+        guard let clipId else { return }
+        do {
+            try database.unmarkPosted(clipId: clipId, site: site)
+        } catch {
+            errorMessage = "The post record was not removed: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// Opens a site in the Post in Browser screen, for a clip. ContentView supplies it.
+struct OpenBrowserTabAction {
+    let run: @MainActor (_ site: SocialSite, _ url: URL, _ clipId: Int64) -> Void
+
+    @MainActor func callAsFunction(_ site: SocialSite, url: URL, clipId: Int64) { run(site, url, clipId) }
+}
+
+extension EnvironmentValues {
+    @Entry var openBrowserTab: OpenBrowserTabAction? = nil
+}

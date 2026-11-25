@@ -24,11 +24,13 @@ struct ContentView: View {
     @State private var findModel = FindModel()
     @State private var newClipPath: [NewClipRoute] = []
     @State private var library: LibraryModel
+    @State private var browser: BrowserModel
     @Environment(\.openSettings) private var openSettings
 
     init(database: AppDatabase) {
         self.database = database
         _library = State(initialValue: LibraryModel(database: database))
+        _browser = State(initialValue: BrowserModel(database: database))
     }
 
     var body: some View {
@@ -49,10 +51,13 @@ struct ContentView: View {
                     selection = .newClip
                 }
             case .browser:
-                ContentUnavailableView("Post in browser", systemImage: "globe",
-                                       description: Text("Browser tabs for X, Facebook, Instagram and Threads. Coming in M2."))
+                BrowserView(model: browser, summaries: library.summaries)
             }
         }
+        .environment(\.openBrowserTab, OpenBrowserTabAction { site, url, clipId in
+            browser.open(site, url: url, clipId: clipId, summaries: library.summaries)
+            selection = .browser
+        })
         .navigationTitle(AppInfo.name)
         .tint(.orange)
         .task { await library.observe() }
@@ -70,6 +75,11 @@ struct ContentView: View {
         .onAppear {
             // Test hook: -SCOpenLibrary YES opens the Library and selects the newest clip.
             if UserDefaults.standard.bool(forKey: "SCOpenLibrary") { selection = .library }
+            // Test hook: -SCOpenBrowser x|threads|instagram|facebook opens Post in Browser on that site.
+            if let site = UserDefaults.standard.string(forKey: "SCOpenBrowser").flatMap(SocialSite.init(rawValue:)) {
+                browser.selectedSite = site
+                selection = .browser
+            }
             DebugSnapshot.scheduleIfRequested()
             // Test hook: -SCOpenSettings YES opens the Settings window.
             if UserDefaults.standard.bool(forKey: "SCOpenSettings") { openSettings() }
