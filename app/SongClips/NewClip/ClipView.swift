@@ -125,10 +125,7 @@ struct ClipView: View {
                         Button("−1 s") { model.nudge(by: -1) }
                             .fixedSize()
                             .accessibilityLabel("Start 1 second earlier")
-                        Text(formatTenths(model.start))
-                            .font(.title3.bold())
-                            .monospacedDigit()
-                            .frame(minWidth: 64)
+                        StartField(start: model.start) { model.setStart($0) }
                         Button("+1 s") { model.nudge(by: 1) }
                             .fixedSize()
                             .accessibilityLabel("Start 1 second later")
@@ -136,13 +133,11 @@ struct ClipView: View {
                 }
                 control("Fades") {
                     HStack(spacing: 12) {
-                        Toggle("Fade in", isOn: $model.fadeIn)
-                        Toggle("Fade out", isOn: $model.fadeOut)
+                        Toggle("Fade in", isOn: $model.fadeIn).fixedSize()
+                        Toggle("Fade out", isOn: $model.fadeOut).fixedSize()
                     }
                 }
-                Spacer()
-                Button("Loudest part") { model.useLoudestPart() }
-                    .help("Moves the clip to the loudest part of the song. This is often the chorus.")
+                Spacer(minLength: 0)
             }
 
             HStack(spacing: 12) {
@@ -159,6 +154,14 @@ struct ClipView: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                 Text("Space bar plays and stops").font(.caption).foregroundStyle(.tertiary)
+                Spacer()
+                Button {
+                    model.useLoudestPart()
+                } label: {
+                    Label("Loudest part", systemImage: "waveform.badge.magnifyingglass")
+                }
+                .fixedSize()
+                .help("Moves the clip to the loudest part of the song. This is often the chorus.")
             }
             Spacer(minLength: 0)
         }
@@ -207,6 +210,72 @@ struct ClipView: View {
             .disabled(model.phase != .ready)
         }
     }
+}
+
+/// The start time as text you can edit. Return applies it; a time the app cannot read beeps.
+private struct StartField: View {
+    var start: Double
+    var onChange: (Double) -> Void
+
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField("Start", text: $text)
+            .labelsHidden()
+            .font(.title3.bold())
+            .monospacedDigit()
+            .multilineTextAlignment(.center)
+            .frame(width: 84)
+            .focused($isFocused)
+            .help("Type a start time, for example 1:42, 1:42.5 or 102, then press Return.")
+            .accessibilityLabel("Start time")
+            .onAppear { text = formatTenths(start) }
+            .onChange(of: start) { _, value in text = formatTenths(value) }
+            .onChange(of: isFocused) { _, focused in
+                if !focused { apply() }
+            }
+            .onSubmit { apply() }
+            .onExitCommand {
+                text = formatTenths(start)
+                isFocused = false
+            }
+    }
+
+    private func apply() {
+        let typed = parseTimestamp(text)
+        if typed == nil { NSSound.beep() }
+        // Show the current start now. When the model changes it (it can clamp the time),
+        // onChange(of: start) shows the new value.
+        text = formatTenths(start)
+        if let typed { onChange(typed) }
+    }
+}
+
+/// "1:42", "1:42.5", "1:01:42", "102", "102.5", "1m42s", "1m" or "42s" -> seconds. Nil for other text.
+func parseTimestamp(_ text: String) -> Double? {
+    let text = text.trimmingCharacters(in: .whitespaces).lowercased()
+    guard !text.isEmpty else { return nil }
+    if text.contains("m") || text.contains("h") || text.hasSuffix("s") {
+        guard let match = text.wholeMatch(of: /(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/),
+              match.1 != nil || match.2 != nil || match.3 != nil else { return nil }
+        let hours = match.1.flatMap { Double($0) } ?? 0
+        let minutes = match.2.flatMap { Double($0) } ?? 0
+        let seconds = match.3.flatMap { Double($0) } ?? 0
+        return hours * 3600 + minutes * 60 + seconds
+    }
+    let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+    guard (1...3).contains(parts.count) else { return nil }
+    var total = 0.0
+    for (index, part) in parts.enumerated() {
+        let isLast = index == parts.count - 1
+        guard !part.isEmpty, part.allSatisfy({ $0.isNumber || (isLast && $0 == ".") }),
+              let value = Double(part), value >= 0 else { return nil }
+        // Minutes and seconds after a colon must be below 60.
+        if index > 0, value >= 60 { return nil }
+        total = total * 60 + value
+    }
+    return total
 }
 
 /// 101.5 -> "1:41.5"
