@@ -1,0 +1,132 @@
+import AppKit
+import Testing
+@testable import SongClips
+
+@Suite("Post in browser")
+struct BrowserTests {
+    // MARK: Post addresses
+
+    @Test(arguments: [
+        (SocialSite.x, "https://x.com/someone/status/1861234567890"),
+        (.x, "https://twitter.com/someone/status/1"),
+        (.threads, "https://www.threads.com/@someone/post/DCabc123"),
+        (.threads, "https://www.threads.net/@someone/post/DCabc123"),
+        (.instagram, "https://www.instagram.com/p/DCabc123/"),
+        (.instagram, "https://www.instagram.com/reel/DCabc123/"),
+        (.facebook, "https://www.facebook.com/someone/posts/pfbid0abc"),
+        (.facebook, "https://www.facebook.com/reel/123456"),
+        (.facebook, "https://www.facebook.com/watch?v=123456"),
+        (.bluesky, "https://bsky.app/profile/someone.bsky.social/post/3lbabc"),
+        (.mastodon, "https://mstdn.social/@someone/113512345678"),
+    ])
+    func postAddresses(site: SocialSite, address: String) throws {
+        #expect(site.isPostURL(try #require(URL(string: address))))
+    }
+
+    @Test(arguments: [
+        (SocialSite.x, "https://x.com/home"),
+        (.x, "https://x.com/compose/post"),
+        (.x, "https://example.com/someone/status/1"),
+        (.threads, "https://www.threads.com/"),
+        (.instagram, "https://www.instagram.com/someone/"),
+        (.facebook, "https://www.facebook.com/"),
+        (.bluesky, "https://bsky.app/profile/someone.bsky.social"),
+        (.mastodon, "https://mstdn.social/@someone"),
+    ])
+    func otherAddresses(site: SocialSite, address: String) throws {
+        #expect(!site.isPostURL(try #require(URL(string: address))))
+    }
+
+    @Test func builtInSitesAreTheBrowserOnlySites() {
+        #expect(SocialSite.builtInBrowserSites == [.x, .threads, .instagram, .facebook])
+        #expect(!SocialSite.bluesky.usesBuiltInBrowser)
+        #expect(SocialSite.allCases.allSatisfy { $0.homeURL != nil })
+    }
+
+    // MARK: Upload and identity
+
+    @Test func uploadGivesTheClipOnlyWhenItExists() {
+        let clip = URL(filePath: "/clips/a.mp4")
+        #expect(UploadChoice.file(for: clip, allowsDirectories: false, exists: { _ in true }) == clip)
+        #expect(UploadChoice.file(for: clip, allowsDirectories: false, exists: { _ in false }) == nil)
+        #expect(UploadChoice.file(for: clip, allowsDirectories: true, exists: { _ in true }) == nil)
+        #expect(UploadChoice.file(for: nil, allowsDirectories: false, exists: { _ in true }) == nil)
+    }
+
+    @Test func userAgentNamesSafari() {
+        #expect(BrowserIdentity.safariVersion(bundle: nil) == "18.0")
+        let version = BrowserIdentity.safariVersion()
+        #expect(version.wholeMatch(of: /\d+\.\d+/) != nil)
+        #expect(BrowserIdentity.applicationName == "Version/\(version) Safari/605.1.15")
+    }
+
+    // MARK: Model
+
+    private func libraryWithClip(draft: ShareDraft? = nil) throws -> (AppDatabase, ClipSummary) {
+        let db = try AppDatabase.inMemory()
+        let song = try db.saveSong(Song(artist: "A", title: "S"))
+        var clip = Clip(songId: song.id!, startSeconds: 0, lengthSeconds: 30, caption: "🎵 A — S\n\nSpotify: https://s/1")
+        clip.shareDraft = draft?.json
+        let saved = try db.insertClip(clip, renders: [Render(clipId: 0, kind: .video, path: "clips/X/a.mp4")])
+        return (db, try #require(try db.clipSummary(id: saved.clip.id!)))
+    }
+
+    @MainActor @Test func openChoosesTheSiteAndTheClip() throws {
+        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: "Hi"))
+        let model = BrowserModel(database: db)
+        model.open(.threads, url: URL(string: "about:blank")!, clipId: summary.clip.id!, summaries: [summary])
+        #expect(model.selectedSite == .threads)
+        #expect(model.clip == summary)
+        #expect(model.postText == "Hi\n\n🎵 A — S\n\nSpotify: https://s/1")
+        // Every tab gives the site this clip when the site asks for a file.
+        #expect(model.tab(for: .threads).fileForUpload == AppInfo.fileURL(forLibraryPath: "clips/X/a.mp4"))
+        #expect(model.tab(for: .x).fileForUpload == model.videoURL)
+    }
+
+    @MainActor @Test func aDeletedClipIsLetGo() throws {
+        let (db, summary) = try libraryWithClip()
+        let model = BrowserModel(database: db)
+        model.choose(summary)
+        model.update(summaries: [])
+        #expect(model.clipId == nil)
+        #expect(model.clip == nil)
+        #expect(model.postText.isEmpty)
+    }
+
+    @MainActor @Test func markPostedKeepsTheAddress() throws {
+        let (db, summary) = try libraryWithClip()
+        let model = BrowserModel(database: db)
+        model.choose(summary)
+        #expect(model.suggestedPostURL(for: .x).isEmpty)
+        model.markPosted(on: .x, url: "  https://x.com/me/status/9  ")
+        model.markPosted(on: .instagram, url: "")
+        model.update(summaries: try db.clipSummaries())
+        #expect(model.isPosted(on: .x))
+        #expect(model.post(on: .x)?.url == "https://x.com/me/status/9")
+        #expect(model.post(on: .instagram)?.url == nil)
+        model.unmarkPosted(on: .x)
+        model.update(summaries: try db.clipSummaries())
+        #expect(!model.isPosted(on: .x))
+    }
+
+    @MainActor @Test func shareScreenOpensBrowserSitesInTheApp() throws {
+        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: "Hi", sites: [.threads, .x]))
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("BrowserTests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let log = OpenLog()
+        let action = OpenBrowserTabAction { site, url, _ in log.items.append((site, url)) }
+
+        let share = ShareModel(clipId: summary.clip.id!, database: db)
+        share.openSelected(inApp: action, pasteboard: pasteboard)
+        // The first checked site opens last, so its tab shows.
+        #expect(log.items.map(\.0) == [.x, .threads])
+        #expect(log.items.allSatisfy { $0.1.query()?.contains("text=Hi") == true })
+        #expect(pasteboard.string(forType: .string)?.hasPrefix("Hi\n\n") == true)
+        #expect(share.opened == [.x, .threads])
+    }
+}
+
+/// The sites that the Share screen opened in the app.
+@MainActor private final class OpenLog {
+    var items: [(SocialSite, URL)] = []
+}
