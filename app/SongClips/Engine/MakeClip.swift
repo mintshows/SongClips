@@ -184,7 +184,9 @@ extension EngineAPI {
 
     @MainActor private static func scene(cover: URL?, request: MakeClipRequest) throws -> ClipRenderer.Scene {
         let art = cover.flatMap { NSImage(contentsOf: $0) }
-        let content = ClipContent(art: art, artist: request.song.artist, title: request.song.title)
+        // A missing image file of the user gives the album art and the blurred background.
+        let content = ClipContent(art: art, artist: request.song.artist, title: request.song.title,
+                                  ownImage: request.style.ownImage?.load())
         guard let scene = ClipFrame.scene(content, style: request.style) else {
             throw EngineError(message: "The frame of the video could not be drawn.")
         }

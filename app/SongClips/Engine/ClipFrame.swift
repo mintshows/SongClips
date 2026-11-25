@@ -6,19 +6,34 @@ import SwiftUI
 // preview, and ClipRenderer draws the same view into the video frames. The default style is the
 // layout of `render_frame` in songclip.py. All sizes are in pixels of the finished video.
 
-/// What the frame shows: the album art, the artist and the song title. The colors of the art
-/// are read one time, here.
+/// What the frame shows: the album art, the image of the user, the artist and the song title.
+/// The colors of the images are read one time, here.
 struct ClipContent {
     var art: NSImage?
     var artist: String
     var title: String
     var palette: ArtPalette
+    /// The image file of the user (`ClipStyle.ownImage`), when the style has one.
+    var ownImage: NSImage?
+    var ownPalette: ArtPalette?
 
-    init(art: NSImage?, artist: String, title: String) {
+    init(art: NSImage?, artist: String, title: String, ownImage: NSImage? = nil) {
         self.art = art
         self.artist = artist
         self.title = title
         palette = ArtPalette.from(art?.cgImage)
+        self.ownImage = ownImage
+        ownPalette = ownImage.map { ArtPalette.from($0.cgImage) }
+    }
+
+    /// The image in the art place: the image of the user when the style uses it as the cover.
+    func cover(for style: ClipStyle) -> NSImage? {
+        style.usesOwnCover ? ownImage ?? art : art
+    }
+
+    /// The colors of the image in the art place.
+    func palette(for style: ClipStyle) -> ArtPalette {
+        style.usesOwnCover ? ownPalette ?? palette : palette
     }
 }
 
@@ -162,7 +177,7 @@ struct ClipFrameView: View {
             if parts == .all && style.progressBar {
                 let bar = geometry.bar
                 Rectangle()
-                    .fill(Color(nsColor: style.highlight.color(in: content.palette).nsColor))
+                    .fill(Color(nsColor: style.highlight.color(in: content.palette(for: style)).nsColor))
                     .frame(width: bar.width * min(max(progress, 0), 1), height: bar.height)
                     .offset(x: bar.minX, y: bar.minY)
             }
@@ -181,7 +196,7 @@ struct ClipFrameView: View {
                 .frame(width: rect.width, height: rect.height)
                 .blur(radius: 30)
                 .offset(x: rect.minX + 10, y: rect.minY + 24)
-            ClipArt(art: content.art)
+            ClipArt(art: content.cover(for: style))
                 .frame(width: rect.width, height: rect.height)
                 .clipped()
                 .offset(x: rect.minX, y: rect.minY)
@@ -192,14 +207,14 @@ struct ClipFrameView: View {
                 .blur(radius: 30)
                 .offset(x: rect.minX, y: rect.minY + 24)
             if parts == .all {
-                VinylDisc(art: content.art, size: rect.width)
+                VinylDisc(art: content.cover(for: style), size: rect.width)
                     .rotationEffect(.degrees(turn * 360))
                     .offset(x: rect.minX, y: rect.minY)
                 VinylSheen(size: rect.width)
                     .offset(x: rect.minX, y: rect.minY)
             }
         case .fullBleed:
-            ClipArt(art: content.art)
+            ClipArt(art: content.cover(for: style))
                 .frame(width: rect.width, height: rect.height)
                 .clipped()
                 .mask(fadeMask(geometry.fadeEdge))
@@ -239,13 +254,20 @@ struct ClipFrameView: View {
     }
 
     @ViewBuilder private func background(_ geometry: FrameGeometry) -> some View {
-        let palette = content.palette
+        let palette = content.palette(for: style)
         switch style.background {
-        case .blurredArt:
+        case .ownImage where style.usesOwnBackground && content.ownImage != nil:
+            // The image of the user fills the frame, a little darker so the text is easy to read.
+            ClipArt(art: content.ownImage)
+                .frame(width: geometry.width, height: geometry.height)
+                .clipped()
+                .overlay(Color.black.opacity(0.35))
+        case .blurredArt, .ownImage:
             // The art scaled to cover the frame and cut to the frame, then blurred and made
             // darker. The cut comes first, as in Pillow, so no color from outside comes in.
+            // Without the image of the user, its background is the blurred art.
             let side = max(geometry.width, geometry.height)
-            ClipArt(art: content.art)
+            ClipArt(art: content.cover(for: style))
                 .frame(width: side, height: side)
                 .frame(width: geometry.width, height: geometry.height)
                 .clipped()
@@ -395,13 +417,13 @@ enum ClipFrame {
                                 width: geometry.width, height: geometry.height, opaque: true) else { return nil }
         var scene = ClipRenderer.Scene(still: still)
         if style.layout == .vinyl, let rect = geometry.art {
-            guard let disc = image(of: VinylDisc(art: content.art, size: rect.width), width: rect.width, height: rect.height, opaque: false),
+            guard let disc = image(of: VinylDisc(art: content.cover(for: style), size: rect.width), width: rect.width, height: rect.height, opaque: false),
                   let sheen = image(of: VinylSheen(size: rect.width), width: rect.width, height: rect.height, opaque: false)
             else { return nil }
             scene.record = ClipRenderer.Scene.Record(disc: disc, sheen: sheen, rect: rect, secondsPerTurn: secondsPerTurn)
         }
         if style.progressBar {
-            scene.bar = ClipRenderer.Scene.Bar(rect: geometry.bar, color: style.highlight.color(in: content.palette).cgColor)
+            scene.bar = ClipRenderer.Scene.Bar(rect: geometry.bar, color: style.highlight.color(in: content.palette(for: style)).cgColor)
         }
         return scene
     }

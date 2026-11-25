@@ -6,6 +6,8 @@ struct MakeView: View {
     @State private var model: MakeModel
     /// The artwork for the preview, from iTunes. The video uses the cover that the engine finds.
     @State private var previewArt: NSImage?
+    /// The image file of the user in the style, read one time for each file.
+    @State private var ownImage: (path: String, image: NSImage?)?
     /// Goes back to Find for the next clip.
     var onNewClip: () -> Void
     /// Opens the Share screen for the made clip.
@@ -96,12 +98,17 @@ struct MakeView: View {
 
     private var choosing: some View {
         StyleView(style: $model.style,
-                  content: ClipContent(art: previewArt, artist: model.draft.artist, title: model.draft.title),
+                  content: ClipContent(art: previewArt, artist: model.draft.artist, title: model.draft.title,
+                                       ownImage: ownImage?.path == model.style.ownImage?.path ? ownImage?.image : nil),
                   seconds: model.draft.lengthSeconds)
             .task(id: model.song?.artworkURL) {
                 guard let url = model.song?.artworkURL.flatMap(URL.init(string:)),
                       let (data, _) = try? await URLSession.shared.data(from: url) else { return }
                 previewArt = NSImage(data: data)
+            }
+            .task(id: model.style.ownImage?.path) {
+                guard let own = model.style.ownImage else { ownImage = nil; return }
+                ownImage = (own.path, own.load())
             }
     }
 

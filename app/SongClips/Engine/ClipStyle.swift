@@ -33,6 +33,8 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
 
     enum Background: String, Codable, CaseIterable, Identifiable, Sendable {
         case blurredArt, solid, gradient
+        /// The image file of the user (`ownImage` with the background use).
+        case ownImage
 
         var id: String { rawValue }
 
@@ -41,6 +43,7 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
             case .blurredArt: "Blurred art"
             case .solid: "Solid"
             case .gradient: "Gradient"
+            case .ownImage: "Your image"
             }
         }
     }
@@ -131,9 +134,12 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
     var highlight: Highlight = .fromArt
     /// A thin bar at the bottom that grows while the clip plays, in the highlight color.
     var progressBar = false
+    /// An image file of the user, as the background or in place of the album art.
+    var ownImage: OwnImage?
 
     init(format: ClipFormat = .vertical, layout: Layout = .blurredCover, background: Background = .blurredArt,
-         artSize: ArtSize = .medium, font: FontChoice = .sans, highlight: Highlight = .fromArt, progressBar: Bool = false) {
+         artSize: ArtSize = .medium, font: FontChoice = .sans, highlight: Highlight = .fromArt, progressBar: Bool = false,
+         ownImage: OwnImage? = nil) {
         self.format = format
         self.layout = layout
         self.background = background
@@ -141,6 +147,23 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
         self.font = font
         self.highlight = highlight
         self.progressBar = progressBar
+        self.ownImage = ownImage
+    }
+
+    /// True when the frame shows the image of the user in place of the album art.
+    var usesOwnCover: Bool { ownImage?.use == .cover }
+
+    /// True when the frame shows the image of the user as the background.
+    var usesOwnBackground: Bool { background == .ownImage && ownImage?.use == .background }
+
+    /// Sets the image of the user and its use. The background follows the use.
+    mutating func setOwnImage(_ image: OwnImage?) {
+        ownImage = image
+        if image?.use == .background {
+            background = .ownImage
+        } else if background == .ownImage {
+            background = .blurredArt
+        }
     }
 
     // MARK: JSON
@@ -159,6 +182,7 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
         font = value(.font, .sans)
         highlight = value(.highlight, .fromArt)
         progressBar = (try? c.decodeIfPresent(Bool.self, forKey: .progressBar)).flatMap { $0 } ?? false
+        ownImage = (try? c.decodeIfPresent(OwnImage.self, forKey: .ownImage)).flatMap { $0 }
     }
 
     var json: String {
