@@ -30,10 +30,16 @@ struct LinksPostEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
                 ForEach(LinkService.allCases) { service in
-                    Toggle(service.label, isOn: binding(for: service))
-                        .toggleStyle(.checkbox)
-                        .disabled(links.url(for: service) == nil)
-                        .help(help(for: service))
+                    let available = links.url(for: service) != nil
+                    Toggle(isOn: binding(for: service)) {
+                        HStack(spacing: 5) {
+                            ServiceIcon(service: service, isAvailable: available)
+                            Text(service.label)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                    .disabled(!available)
+                    .help(help(for: service))
                 }
             }
             TextEditor(text: $text)
