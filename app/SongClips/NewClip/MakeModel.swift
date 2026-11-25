@@ -13,8 +13,11 @@ final class MakeModel {
     let draft: ClipDraft
     private let database: AppDatabase
 
-    /// The look of the video. It starts with the style of the last clip.
-    var style: ClipStyle = ClipStyleDefaults.load()
+    /// The look of the video. A new clip starts with the style of the last clip.
+    var style: ClipStyle
+    /// False when the clip is made again from the library: then the style of the next new
+    /// clip does not change.
+    let remembersStyle: Bool
     private(set) var phase: Phase = .choosing
     private(set) var song: Song?
     /// The step that runs now. Nil before the first step.
@@ -26,9 +29,12 @@ final class MakeModel {
     private(set) var isSavingToPhotos = false
     private var job: Task<Void, Never>?
 
-    init(draft: ClipDraft, database: AppDatabase) {
+    /// `style` is the style of a clip that is made again. Nil for a new clip.
+    init(draft: ClipDraft, database: AppDatabase, style: ClipStyle? = nil) {
         self.draft = draft
         self.database = database
+        self.style = style ?? ClipStyleDefaults.load()
+        remembersStyle = style == nil
         song = try? database.song(id: draft.songId)
     }
 
@@ -37,7 +43,7 @@ final class MakeModel {
     func make() {
         guard !isMaking else { return }
         phase = .making
-        ClipStyleDefaults.save(style)
+        if remembersStyle { ClipStyleDefaults.save(style) }
         step = nil
         lastMessage = ""
         job = Task { await run() }
