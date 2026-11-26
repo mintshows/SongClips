@@ -4,6 +4,8 @@ import Foundation
 enum AppInfo {
     /// The ID of the main window, for File > New Window.
     static let mainWindowID = "main"
+    /// The window of one clip from the Library (issue #72).
+    static let clipWindowID = "clip"
 
     /// The name people see. It is also the default name of the Photos album.
     static var name: String {

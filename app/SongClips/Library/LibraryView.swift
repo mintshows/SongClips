@@ -8,7 +8,9 @@ struct LibraryView: View {
     /// Opens New clip, for the empty library.
     var onNewClip: () -> Void
 
-    @State private var showsDetail = true
+    /// The detail panel. It comes back as it was when the app opens again (issue #72).
+    @SceneStorage("libraryShowsDetail") private var showsDetail = true
+    @Environment(\.openWindow) private var openWindow
     /// The Share screen or the Make screen, in a sheet.
     @State private var sheet: LibrarySheet?
     @State private var didOpenShareForTest = false
@@ -84,7 +86,7 @@ struct LibraryView: View {
             }
             .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
         }
-        .sheet(item: $sheet) { sheetContent($0) }
+        .sheet(item: $sheet) { LibrarySheetView(sheet: $0, posting: model.posting) { sheet = nil } }
         .focusedSceneValue(\.libraryActions, libraryActions)
         .quickLookPreview($previewURL, in: ClipSharing.videoURLs(of: model.selectedSummaries))
         #if DEBUG
@@ -160,8 +162,9 @@ struct LibraryView: View {
                                  isPosting: model.posting.isWorking(clipId: id))
                             .id(id)
                             .onTapGesture(count: 2) {
+                                // As Finder: a double-click opens the item, here in its own window.
                                 model.selectedClipID = id
-                                ClipSharing.open(ClipSharing.videoURLs(of: [summary]))
+                                openWindow(id: AppInfo.clipWindowID, value: id)
                             }
                             .onTapGesture {
                                 let flags = NSEvent.modifierFlags
@@ -203,7 +206,7 @@ struct LibraryView: View {
             }
             .onKeyPress(.return) {
                 guard !model.selection.isEmpty else { return .ignored }
-                ClipSharing.open(ClipSharing.videoURLs(of: model.selectedSummaries))
+                openWindows(model.selectedSummaries)
                 return .handled
             }
             .onKeyPress(.space) {
@@ -252,6 +255,7 @@ struct LibraryView: View {
             saveToPhotos: { Task { for summary in summaries { await model.saveToPhotos(summary) } } },
             showInFinder: { reveal(summaries) },
             open: { ClipSharing.open(ClipSharing.videoURLs(of: summaries)) },
+            openWindows: { openWindows(summaries) },
             quickLook: toggleQuickLook,
             delete: { model.delete(summaries) })
     }
@@ -259,6 +263,7 @@ struct LibraryView: View {
     /// The actions of the Library menu for one clip, and the share actions.
     @ViewBuilder
     private func menu(for summary: ClipSummary) -> some View {
+        Button("Open in New Window") { openWindows([summary]) }
         Button("Open Video") { ClipSharing.open(ClipSharing.videoURLs(of: [summary])) }
             .disabled(ClipSharing.videoURL(of: summary) == nil)
         Button("Quick Look") {
@@ -285,53 +290,17 @@ struct LibraryView: View {
         Button("Delete Clip", role: .destructive) { model.delete(summary) }
     }
 
-    @ViewBuilder
-    private func sheetContent(_ sheet: LibrarySheet) -> some View {
-        if let database {
-            NavigationStack {
-                switch sheet {
-                case .share(let clipId):
-                    shareSheet(clipId, database: database)
-                case .makeAgain(let draft, let style):
-                    makeAgainSheet(draft, style: style, database: database)
-                }
-            }
-            .frame(minWidth: 940, idealWidth: 1040, minHeight: 640, idealHeight: 720)
+    /// Opens each clip in its own window. A clip with an open window comes to the front.
+    private func openWindows(_ summaries: [ClipSummary]) {
+        for id in summaries.compactMap(\.clip.id) {
+            openWindow(id: AppInfo.clipWindowID, value: id)
         }
-    }
-
-    private func shareSheet(_ clipId: Int64, database: AppDatabase) -> some View {
-        ShareView(clipId: clipId, database: database, posting: model.posting)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { sheet = nil }
-                }
-            }
-    }
-
-    private func makeAgainSheet(_ draft: ClipDraft, style: ClipStyle, database: AppDatabase) -> some View {
-        MakeView(draft: draft, database: database, style: style, isRemake: true) { _ in sheet = nil }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { sheet = nil }
-                }
-            }
     }
 
     /// Makes the same part of the song again. With a format, the clip goes to the render queue at
-    /// once in the style of the clip (issue #69). Without one, the Style screen comes first.
+    /// once. Without one, the Style screen opens in a sheet.
     private func makeAgain(_ summary: ClipSummary, in format: ClipFormat?) {
-        guard let draft = ClipDraft(remaking: summary) else { return }
-        var style = summary.style
-        guard let format else {
-            sheet = .makeAgain(draft, style)
-            return
-        }
-        style.format = format
-        guard let queue, let database else { return }
-        RenderNotifications.requestPermission()
-        queue.start(draft: draft, style: style, lyrics: MakeModel.lyricLines(for: draft, database: database),
-                    artworkURL: summary.song.artworkURL.flatMap(URL.init(string:)))
+        sheet = LibrarySheet.makeAgain(summary, in: format, queue: queue, database: database)
     }
 
     private func reveal(_ summaries: [ClipSummary]) {
@@ -353,6 +322,57 @@ enum LibrarySheet: Identifiable {
         switch self {
         case .share(let clipId): "share-\(clipId)"
         case .makeAgain(let draft, let style): "make-\(draft.hashValue)-\(style.hashValue)"
+        }
+    }
+}
+
+extension LibrarySheet {
+    /// Makes the same part of the song again. With a format, the clip goes to the render queue at
+    /// once in the style of the clip (issue #69), and there is no sheet. Without one, the Style
+    /// screen comes first: the sheet to show.
+    @MainActor
+    static func makeAgain(_ summary: ClipSummary, in format: ClipFormat?,
+                          queue: RenderQueue?, database: AppDatabase?) -> LibrarySheet? {
+        guard let draft = ClipDraft(remaking: summary) else { return nil }
+        var style = summary.style
+        guard let format else { return .makeAgain(draft, style) }
+        style.format = format
+        guard let queue, let database else { return nil }
+        RenderNotifications.requestPermission()
+        queue.start(draft: draft, style: style, lyrics: MakeModel.lyricLines(for: draft, database: database),
+                    artworkURL: summary.song.artworkURL.flatMap(URL.init(string:)))
+        return nil
+    }
+}
+
+/// The content of a Library sheet: the Share screen, or the Style screen to make a clip again.
+struct LibrarySheetView: View {
+    var sheet: LibrarySheet
+    var posting: PostingCenter
+    var dismiss: () -> Void
+    @Environment(\.appDatabase) private var database
+
+    var body: some View {
+        if let database {
+            NavigationStack {
+                switch sheet {
+                case .share(let clipId):
+                    ShareView(clipId: clipId, database: database, posting: posting)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done", action: dismiss)
+                            }
+                        }
+                case .makeAgain(let draft, let style):
+                    MakeView(draft: draft, database: database, style: style, isRemake: true) { _ in dismiss() }
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Cancel", action: dismiss)
+                            }
+                        }
+                }
+            }
+            .frame(minWidth: 940, idealWidth: 1040, minHeight: 640, idealHeight: 720)
         }
     }
 }
@@ -435,6 +455,7 @@ private struct MultipleClipsMenu: View {
     var actions: LibraryActions?
 
     var body: some View {
+        Button("Open \(summaries.count) Clips in New Windows") { actions?.openWindows() }
         Button("Open \(summaries.count) Videos") { actions?.open() }
         Button("Quick Look") { actions?.quickLook() }
         Divider()
@@ -635,7 +656,8 @@ func debugSnapshotDetail(_ summary: ClipSummary) {
 }
 #endif
 
-private struct ClipDetailView: View {
+/// The details of one clip: in the Library detail panel and in a clip window.
+struct ClipDetailView: View {
     var summary: ClipSummary
     /// Nil in the debug picture.
     var library: LibraryModel?
@@ -646,6 +668,8 @@ private struct ClipDetailView: View {
     var onDelete: () -> Void
     /// False for the debug picture: ImageRenderer cannot draw a ScrollView.
     var scrolls = true
+    /// The highest the video can be. A clip window gives it more room.
+    var previewMaxHeight: CGFloat = 420
 
     @State private var player: AVPlayer?
 
@@ -723,7 +747,7 @@ private struct ClipDetailView: View {
         if player != nil {
             PlayerView(player: player)
                 .aspectRatio(aspectRatio, contentMode: .fit)
-                .frame(maxHeight: 420)
+                .frame(maxHeight: previewMaxHeight)
                 .frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
         } else {

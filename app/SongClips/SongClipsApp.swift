@@ -6,10 +6,13 @@ struct SongClipsApp: App {
     private let database: Result<AppDatabase, Error> = Result { try AppDatabase.openShared() }
     /// The one render queue of the app, for all windows (issue #69).
     private let renders: RenderQueue?
+    /// The one posting center of the app, so all windows show the posts that go out now.
+    private let posting: PostingCenter?
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
         renders = (try? database.get()).map(RenderQueue.app(database:))
+        posting = (try? database.get()).map { PostingCenter(database: $0, accounts: AppAccounts()) }
         // The files of clips deleted in an earlier run go to the Trash. Undo cannot get them back.
         // Not in tests, because a test run must not change the library of the app.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
@@ -22,7 +25,7 @@ struct SongClipsApp: App {
             Group {
                 switch database {
                 case .success(let db):
-                    ContentView(database: db)
+                    ContentView(database: db, posting: posting ?? PostingCenter(database: db, accounts: AppAccounts()))
                         .environment(\.appDatabase, db)
                         .environment(\.renderQueue, renders)
                 case .failure(let error):
@@ -35,6 +38,20 @@ struct SongClipsApp: App {
         .defaultSize(width: 1240, height: 800)
         .windowToolbarStyle(.unified)
         .commands { AppCommands() }
+
+        // A clip in its own window, opened from the Library (issue #72). The window comes back
+        // with the clip when the app opens again.
+        WindowGroup("Clip", id: AppInfo.clipWindowID, for: Int64.self) { $clipId in
+            if case .success(let db) = database, let posting, let clipId {
+                ClipWindowView(clipId: clipId, database: db, posting: posting)
+                    .environment(\.appDatabase, db)
+                    .environment(\.renderQueue, renders)
+                    .environment(\.postingCenter, posting)
+                    .tint(.orange)
+            }
+        }
+        .defaultSize(width: 760, height: 820)
+        .windowToolbarStyle(.unified)
 
         Settings {
             SettingsView()
