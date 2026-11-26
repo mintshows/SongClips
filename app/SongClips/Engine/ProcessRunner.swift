@@ -12,13 +12,16 @@ struct ProcessFailure: LocalizedError, Sendable {
     var errorDescription: String? { lastLine ?? "The tool stopped with code \(status)." }
 }
 
-/// Runs a command-line tool (yt-dlp, ffmpeg) from an async context.
+/// Runs a command-line tool (yt-dlp) from an async context.
 enum ProcessRunner {
-    /// A GUI app does not get the shell PATH, so Homebrew folders are added here.
-    static let searchPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
-
-    static func findTool(_ name: String) -> String? {
-        searchPaths.map { "\($0)/\(name)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    /// A GUI app does not get the shell PATH, so Homebrew folders are added here. A Debug build
+    /// without the bundled tools uses the Homebrew tools (`HelperTools`).
+    static var searchPaths: [String] {
+        #if DEBUG
+        // Test hook: -SCNoHomebrew YES hides the Homebrew tools, as on a Mac without Homebrew.
+        if UserDefaults.standard.bool(forKey: "SCNoHomebrew") { return ["/usr/bin", "/bin"] }
+        #endif
+        return ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
     }
 
     struct Output: Sendable {
@@ -38,7 +41,12 @@ enum ProcessRunner {
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         var env = ProcessInfo.processInfo.environment
-        env["PATH"] = (searchPaths + [env["PATH"] ?? ""]).joined(separator: ":")
+        #if DEBUG
+        let inherited = UserDefaults.standard.bool(forKey: "SCNoHomebrew") ? [] : [env["PATH"] ?? ""]
+        #else
+        let inherited = [env["PATH"] ?? ""]
+        #endif
+        env["PATH"] = (searchPaths + inherited).joined(separator: ":")
         env.merge(extra) { _, new in new }
         process.environment = env
         let out = Pipe()

@@ -85,6 +85,7 @@
 				5C0000000000000000000051 /* Sources */,
 				5C0000000000000000000030 /* Frameworks */,
 				5C0000000000000000000052 /* Resources */,
+				5C0000000000000000000054 /* Copy helper tools */,
 			);
 			buildRules = (
 			);
@@ -181,6 +182,28 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		5C0000000000000000000054 /* Copy helper tools */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy helper tools";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Copies yt-dlp and deno from app/Helpers (made by tools/fetch-helpers.sh) into the app.\n# Without them, a Debug build uses the Homebrew tools, and a Release build stops.\nset -e\nSRC=\"${SRCROOT}/Helpers\"\nDEST=\"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers\"\nRES=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nif [ ! -x \"$SRC/yt-dlp\" ] || [ ! -x \"$SRC/deno\" ]; then\n  if [ \"$CONFIGURATION\" = \"Release\" ]; then\n    echo \"error: The helper tools are missing. Run: sh tools/fetch-helpers.sh\"\n    exit 1\n  fi\n  echo \"warning: The helper tools are missing, so this build uses the Homebrew tools. Run: sh tools/fetch-helpers.sh\"\n  exit 0\nfi\nmkdir -p \"$DEST\" \"$RES/HelperLicenses\"\nSIGN=\"${EXPANDED_CODE_SIGN_IDENTITY:--}\"\nif [ \"$SRC/yt-dlp\" -nt \"$DEST/yt-dlp\" ]; then\n  cp -f \"$SRC/yt-dlp\" \"$DEST/yt-dlp\"\n  codesign --force --sign \"$SIGN\" \"$DEST/yt-dlp\"\nfi\nif [ \"$SRC/deno\" -nt \"$DEST/deno\" ]; then\n  # Keep only the Mac types of this build.\n  set -- $ARCHS\n  if [ $# -eq 1 ]; then\n    lipo \"$SRC/deno\" -thin \"$1\" -output \"$DEST/deno\"\n  else\n    cp -f \"$SRC/deno\" \"$DEST/deno\"\n  fi\n  codesign --force --sign \"$SIGN\" \"$DEST/deno\"\nfi\ncp -f \"$SRC/versions.txt\" \"$RES/helper-versions.txt\"\ncp -f \"$SRC\"/licenses/* \"$RES/HelperLicenses/\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		5C0000000000000000000051 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -253,6 +276,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SongClips-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = SongClips;
@@ -279,6 +303,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SongClips-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = SongClips;

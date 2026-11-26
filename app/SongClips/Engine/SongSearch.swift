@@ -155,11 +155,9 @@ struct YTDLPClient: YouTubeClient {
     }
 
     private func run(_ arguments: [String]) async throws -> Data {
-        guard let tool = ProcessRunner.findTool("yt-dlp") else {
-            throw EngineError(message: "yt-dlp was not found. Install it with: brew install yt-dlp")
-        }
+        let command = try HelperTools.app.ytDLPCommand()
         do {
-            return try await ProcessRunner.run(tool, arguments).stdout
+            return try await ProcessRunner.run(command.tool, command.arguments + arguments).stdout
         } catch let failure as ProcessFailure {
             throw EngineError(message: failure.lastLine.map(Self.plainError) ?? "yt-dlp stopped with code \(failure.status).")
         }
