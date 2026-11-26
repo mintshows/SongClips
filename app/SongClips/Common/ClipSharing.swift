@@ -115,8 +115,10 @@ struct ClipShareLink<Label: View>: View {
 
     var body: some View {
         if let url = ClipSharing.videoURL(of: summary) {
-            ShareLink(item: url, preview: SharePreview("\(summary.song.artist) – \(summary.song.title)",
-                                                       image: Image(systemName: "music.note"))) {
+            // The links post goes with the video, for example as the text of a mail (issue #73).
+            ShareLink(item: url, message: Text(summary.clip.caption ?? ""),
+                      preview: SharePreview("\(summary.song.artist) – \(summary.song.title)",
+                                            image: Image(systemName: "music.note"))) {
                 label()
             }
         }
