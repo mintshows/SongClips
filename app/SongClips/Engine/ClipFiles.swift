@@ -5,15 +5,17 @@ import UniformTypeIdentifiers
 
 /// Makes the files of a clip before the render: the audio clip (AAC) and the cover (JPEG).
 /// It replaces the make step of songclip.py (`--no-video`), with the same steps and file names.
+/// AVFoundation cuts the audio (`AudioClip`), so the app does not need ffmpeg.
 struct ClipFileMaker: Sendable {
     var http: any HTTPClient
     var youtube: any YouTubeClient
-    var audio: any AudioTools
-    /// The parent of the work folder of each clip. The work folder is deleted at the end.
-    var workFolder = FileManager.default.temporaryDirectory
+    /// The whole song audio of a video: from the cache, or downloaded into it.
+    var songAudio: @Sendable (_ videoID: String, _ url: String) async throws -> URL = { videoID, url in
+        try await AudioCache.audioFile(videoID: videoID, url: url)
+    }
 
     static func app() -> ClipFileMaker {
-        ClipFileMaker(http: URLSessionHTTPClient(), youtube: YTDLPClient(), audio: CommandLineAudioTools())
+        ClipFileMaker(http: URLSessionHTTPClient(), youtube: YTDLPClient())
     }
 
     /// Makes `<name>.m4a` and `<name>.jpg` in the clip folder. `output` is the path of the
@@ -44,19 +46,18 @@ struct ClipFileMaker: Sendable {
                                  length: seconds, live: SourceRanking.isLive(source.title))
         let output = request.outputFolder.appending(path: name + ".mp4")
 
-        let work = workFolder.appending(path: "songclip-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: work) }
-
-        let clip = work.appending(path: "clip.m4a")
+        let audioFile = output.deletingPathExtension().appendingPathExtension("m4a")
+        let songFile: URL
         if let file = request.audioFile {
             onStep(.download, "Cutting the audio from the saved song…")
-            try await audio.cut(file, start: request.startSeconds, length: seconds,
-                                fadeIn: request.fadeIn, fadeOut: request.fadeOut, to: clip)
+            songFile = file
         } else {
-            try await download(source.url, start: request.startSeconds, length: seconds,
-                               request: request, into: work, clip: clip, onStep: onStep)
+            onStep(.download, "Downloading the song…")
+            songFile = try await songAudio(source.youtubeId, source.url)
+            onStep(.download, "Cutting the audio…")
         }
+        try AudioClip.cut(songFile, start: request.startSeconds, length: seconds,
+                          fadeIn: request.fadeIn, fadeOut: request.fadeOut, to: audioFile)
 
         onStep(.artwork, "Getting the artwork…")
         var art: Data?, artSource = ""
@@ -77,32 +78,9 @@ struct ClipFileMaker: Sendable {
 
         let cover = output.deletingPathExtension().appendingPathExtension("jpg")
         try Self.saveCover(art, to: cover)
-        let audioFile = output.deletingPathExtension().appendingPathExtension("m4a")
-        try? FileManager.default.removeItem(at: audioFile)
-        try FileManager.default.moveItem(at: clip, to: audioFile)
         let made = try await Self.duration(of: audioFile)
         return MakeClipResult(output: output.path, audio: audioFile.path, cover: cover.path,
                               seconds: (made * 100).rounded() / 100, artwork: artSource)
-    }
-
-    /// Downloads only the part of the clip. When that fails or gives too little audio, it
-    /// downloads the whole song and cuts the clip from it.
-    private func download(_ url: String, start: Double, length: Double, request: MakeClipRequest,
-                          into work: URL, clip: URL, onStep: @escaping @Sendable (MakeStep?, String) -> Void) async throws {
-        onStep(.download, "Downloading \(Self.timestamp(start))–\(Self.timestamp(start + length))…")
-        do {
-            let part = try await audio.download(url, section: start...(start + length), into: work, name: "section")
-            try await audio.cut(part, start: 0, length: length, fadeIn: request.fadeIn, fadeOut: request.fadeOut, to: clip)
-            if try await Self.duration(of: clip) >= length - 1.5 { return }
-            onStep(nil, "The part was too short. Downloading the whole song…")
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            onStep(nil, "The part download failed (\(error.localizedDescription)). Downloading the whole song…")
-        }
-        try? FileManager.default.removeItem(at: clip)
-        let full = try await audio.download(url, section: nil, into: work, name: "full")
-        try await audio.cut(full, start: start, length: length, fadeIn: request.fadeIn, fadeOut: request.fadeOut, to: clip)
     }
 
     private func download(_ url: URL) async -> Data? {
@@ -176,69 +154,5 @@ struct ClipFileMaker: Sendable {
     /// The length of an audio file, in seconds.
     static func duration(of url: URL) async throws -> Double {
         try await AVURLAsset(url: url).load(.duration).seconds
-    }
-}
-
-// MARK: - Audio tools
-
-/// Downloads and cuts audio. The app uses yt-dlp and ffmpeg. The tests use a fake.
-protocol AudioTools: Sendable {
-    /// Cuts `length` seconds from `start` into an AAC file, with the fades.
-    func cut(_ file: URL, start: Double, length: Double, fadeIn: Double, fadeOut: Double, to output: URL) async throws
-    /// Downloads the audio of the video into `folder` as `<name>.<ext>`: only the section, or
-    /// the whole song when `section` is nil. Returns the file.
-    func download(_ url: String, section: ClosedRange<Double>?, into folder: URL, name: String) async throws -> URL
-}
-
-struct CommandLineAudioTools: AudioTools {
-    static func cutArguments(_ file: URL, start: Double, length: Double, fadeIn: Double, fadeOut: Double, to output: URL) -> [String] {
-        var fades: [String] = []
-        if fadeIn > 0 { fades.append("afade=t=in:st=0:d=\(number(fadeIn))") }
-        if fadeOut > 0 { fades.append("afade=t=out:st=\(number(max(0, length - fadeOut))):d=\(number(fadeOut))") }
-        return ["-y", "-v", "error", "-ss", number(start), "-i", file.path, "-t", number(length), "-vn"]
-            + (fades.isEmpty ? [] : ["-af", fades.joined(separator: ",")])
-            + ["-c:a", "aac", "-b:a", "256k", "-ar", "44100", output.path]
-    }
-
-    static func downloadArguments(_ url: String, section: ClosedRange<Double>?, into folder: URL, name: String) -> [String] {
-        ["-f", "bestaudio/best", "--no-playlist", "--no-warnings"]
-            + (section.map { ["--download-sections", "*\(number($0.lowerBound))-\(number($0.upperBound))"] } ?? [])
-            + ["-o", folder.appending(path: "\(name).%(ext)s").path, "--", url]
-    }
-
-    /// 270 -> "270.000", in the format that ffmpeg and yt-dlp read in each locale.
-    static func number(_ value: Double) -> String {
-        String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value)
-    }
-
-    func cut(_ file: URL, start: Double, length: Double, fadeIn: Double, fadeOut: Double, to output: URL) async throws {
-        let ffmpeg = try Self.tool("ffmpeg")
-        do {
-            _ = try await ProcessRunner.run(ffmpeg, Self.cutArguments(file, start: start, length: length,
-                                                                      fadeIn: fadeIn, fadeOut: fadeOut, to: output))
-        } catch let failure as ProcessFailure {
-            throw EngineError(message: "The audio cut failed: \(failure.localizedDescription)")
-        }
-    }
-
-    func download(_ url: String, section: ClosedRange<Double>?, into folder: URL, name: String) async throws -> URL {
-        let ytdlp = try Self.tool("yt-dlp")
-        do {
-            _ = try await ProcessRunner.run(ytdlp, Self.downloadArguments(url, section: section, into: folder, name: name))
-        } catch let failure as ProcessFailure {
-            throw EngineError(message: "The audio download failed: \(YTDLPClient.plainError(failure.localizedDescription))")
-        }
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-        guard let file = files.first(where: { $0.lastPathComponent.hasPrefix("\(name).") && $0.pathExtension != "part" }) else {
-            throw EngineError(message: "The audio download made no file.")
-        }
-        return file
-    }
-
-    private static func tool(_ name: String) throws -> String {
-        guard let path = ProcessRunner.findTool(name) else {
-            throw EngineError(message: "\(name) was not found. Install it with: brew install \(name)")
-        }
-        return path
     }
 }

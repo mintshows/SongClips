@@ -18,3 +18,19 @@ SoundCloud, Bandcamp.
 Social sites: Bluesky, Mastodon, Threads, X, Facebook, Instagram.
 
 song.link and Amazon Music use SF Symbols.
+
+## Bundled tools
+
+The macOS app bundles two command-line tools in `SongClips.app/Contents/Helpers`.
+`tools/fetch-helpers.sh` downloads them from their official releases at build time. The license texts are
+in `SongClips.app/Contents/Resources/HelperLicenses`.
+
+| Tool | Use | License |
+| --- | --- | --- |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) (`yt-dlp_macos`) | Finds and downloads the YouTube audio | [Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE) |
+| [deno](https://github.com/denoland/deno) | The JavaScript runtime that yt-dlp uses for YouTube | [MIT](https://github.com/denoland/deno/blob/main/LICENSE.md) |
+
+The `yt-dlp_macos` file contains Python and other components under their own licenses. Their
+texts are in `yt-dlp THIRD_PARTY_LICENSES.txt`, from the same yt-dlp release.
+
+The app does not bundle ffmpeg. AVFoundation cuts the audio.

@@ -14,9 +14,7 @@ enum AudioCache {
         let target = AppInfo.fileURL(forLibraryPath: libraryPath(forVideo: videoID))
         if FileManager.default.fileExists(atPath: target.path) { return target }
 
-        guard let ytdlp = ProcessRunner.findTool("yt-dlp") else {
-            throw EngineError(message: "yt-dlp was not found. Install it with: brew install yt-dlp")
-        }
+        let command = try HelperTools.app.ytDLPCommand()
         let folder = target.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let partial = folder.appending(path: "download-\(UUID().uuidString)")
@@ -24,41 +22,36 @@ enum AudioCache {
         defer { try? FileManager.default.removeItem(at: partial) }
 
         do {
-            // AAC (m4a) first, because AVFoundation reads it directly.
+            // Only AAC (m4a), because AVFoundation reads it and the app has no ffmpeg.
             _ = try await ProcessRunner.run(
-                ytdlp, ["-f", "bestaudio[ext=m4a]/bestaudio", "--no-playlist", "--newline", "--no-warnings",
-                        "-o", partial.appending(path: "audio.%(ext)s").path, url],
+                command.tool, command.arguments + downloadArguments(url: url, into: partial),
                 mergeOutput: true
             ) { line in
                 if let value = downloadProgress(in: line) { onProgress?(value) }
             }
         } catch let failure as ProcessFailure {
-            throw EngineError(message: "The audio download failed: \(failure.localizedDescription)")
+            throw EngineError(message: downloadError(failure.localizedDescription))
         }
 
         guard let downloaded = try FileManager.default.contentsOfDirectory(at: partial, includingPropertiesForKeys: nil)
-            .first(where: { $0.lastPathComponent.hasPrefix("audio.") && $0.pathExtension != "part" }) else {
+            .first(where: { $0.lastPathComponent.hasPrefix("audio.") && $0.pathExtension.lowercased() == "m4a" }) else {
             throw EngineError(message: "The audio download made no file.")
         }
-        if downloaded.pathExtension.lowercased() == "m4a" {
-            try FileManager.default.moveItem(at: downloaded, to: target)
-        } else {
-            try await convertToM4A(downloaded, to: target)
-        }
+        try FileManager.default.moveItem(at: downloaded, to: target)
         return target
     }
 
-    /// For a source with no m4a format (for example only webm/opus).
-    private static func convertToM4A(_ source: URL, to target: URL) async throws {
-        guard let ffmpeg = ProcessRunner.findTool("ffmpeg") else {
-            throw EngineError(message: "ffmpeg was not found. Install it with: brew install ffmpeg")
+    static func downloadArguments(url: String, into folder: URL) -> [String] {
+        ["-f", "bestaudio[ext=m4a]", "--no-playlist", "--newline", "--no-warnings",
+         "-o", folder.appending(path: "audio.%(ext)s").path, "--", url]
+    }
+
+    /// The message for a failed download. A video with no AAC audio gets a clear message.
+    static func downloadError(_ line: String) -> String {
+        if line.contains("Requested format is not available") {
+            return "This video has no AAC audio, so the app cannot use it. Choose another audio source."
         }
-        do {
-            _ = try await ProcessRunner.run(ffmpeg, ["-y", "-v", "error", "-i", source.path, "-vn",
-                                                     "-c:a", "aac", "-b:a", "256k", target.path])
-        } catch let failure as ProcessFailure {
-            throw EngineError(message: "The audio conversion failed: \(failure.localizedDescription)")
-        }
+        return "The audio download failed: \(YTDLPClient.plainError(line))"
     }
 
     /// "[download]  42.3% of 5.12MiB at 1.2MiB/s ETA 00:03" -> 0.423

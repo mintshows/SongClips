@@ -6,3 +6,6 @@ __pycache__/
 xcuserdata/
 DerivedData/
 build/
+
+# Tools that tools/fetch-helpers.sh downloads for the app bundle
+app/Helpers/

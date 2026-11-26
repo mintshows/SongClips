@@ -6,7 +6,16 @@ This repository holds the original Python command-line scripts. A native macOS a
 
 ## macOS app
 
-The app is in `app/`. Open `app/SongClips.xcodeproj` in Xcode. The app needs `yt-dlp` and `ffmpeg` (`brew install yt-dlp ffmpeg`). It does not need Python.
+The app is in `app/`. It needs no Python and no Homebrew. It bundles two tools: `yt-dlp` for the YouTube audio and `deno`, the JavaScript runtime that yt-dlp needs for YouTube.
+
+The build gets the tools with `tools/fetch-helpers.sh` and puts them in `app/Helpers/`, which is not in git:
+
+- **yt-dlp** is the latest stable release. A Release build checks for a newer one at each build, and a Debug build checks once a day. The script checks the file against the SHA-256 sums of the release. When `gpg` is installed, it also checks the signature of the sums with the yt-dlp signing key in `tools/yt-dlp-signing-key.asc`.
+- **deno** has a fixed version and a fixed SHA-256 sum.
+
+The first build downloads about 220 MB. Without network, a Debug build uses the Homebrew `yt-dlp` and `deno`, and a Release build stops with an error.
+
+When the app opens, it copies the bundled yt-dlp to Application Support if the copy there is older. yt-dlp then updates itself there once a day.
 
 ## Scripts
 

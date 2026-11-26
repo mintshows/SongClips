@@ -31,6 +31,7 @@ struct SettingsView: View {
             BlueskyAccountSection()
             MastodonAccountSection()
             SpotifySection()
+            HelperToolsSection()
         }
         .formStyle(.grouped)
         .frame(width: 480, height: 720)
@@ -45,6 +46,54 @@ struct SettingsView: View {
         case .restricted: "Not allowed on this Mac"
         case .notDetermined: "Asked when the first clip is saved"
         @unknown default: "Unknown"
+        }
+    }
+}
+
+/// The versions of yt-dlp and deno, and a button that updates yt-dlp now (#28).
+struct HelperToolsSection: View {
+    @State private var version: String?
+    @State private var message: String?
+    @State private var isUpdating = false
+    private let tools = HelperTools.app
+
+    var body: some View {
+        Section {
+            LabeledContent("yt-dlp", value: version ?? "…")
+            LabeledContent("JavaScript runtime", value: tools.deno() == nil ? "None" : "deno")
+            HStack {
+                Button("Update yt-dlp Now", action: update)
+                    .disabled(isUpdating || !tools.canUpdate)
+                if isUpdating { ProgressView().controlSize(.small) }
+            }
+        } header: {
+            Text("Download Tools")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tools.canUpdate
+                     ? "yt-dlp finds and downloads the YouTube audio. YouTube changes often, so the app updates yt-dlp once a day."
+                     : "This build uses the yt-dlp of Homebrew. Update it with: brew upgrade yt-dlp")
+                if let message { Text(message) }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .task { version = (try? await tools.ytDLPVersion()) ?? "Not found" }
+    }
+
+    private func update() {
+        isUpdating = true
+        message = nil
+        Task {
+            do {
+                let before = version
+                let after = try await tools.updateYTDLP()
+                version = after
+                message = after == before ? "yt-dlp is up to date." : "yt-dlp is now version \(after)."
+            } catch {
+                message = error.localizedDescription
+            }
+            isUpdating = false
         }
     }
 }
