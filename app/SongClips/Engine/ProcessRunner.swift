@@ -1,12 +1,18 @@
 import Foundation
 
+/// An error with a message for the person who uses the app.
+struct EngineError: LocalizedError, Sendable {
+    var message: String
+    var errorDescription: String? { message }
+}
+
 struct ProcessFailure: LocalizedError, Sendable {
     var status: Int32
     var lastLine: String?
     var errorDescription: String? { lastLine ?? "The tool stopped with code \(status)." }
 }
 
-/// Runs a command-line tool (python3, yt-dlp, ffmpeg) from an async context.
+/// Runs a command-line tool (yt-dlp, ffmpeg) from an async context.
 enum ProcessRunner {
     /// A GUI app does not get the shell PATH, so Homebrew folders are added here.
     static let searchPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]

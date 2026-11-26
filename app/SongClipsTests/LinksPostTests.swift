@@ -67,17 +67,6 @@ struct LinksPostTests {
         #expect(links.urls == [.spotify: "https://open.spotify.com/track/A", .songlink: "https://song.link/i/1"])
     }
 
-    @Test func engineResultDecodesTheLinks() throws {
-        let json = #"""
-            {"output": "/a.mp4", "share_text": "x",
-             "links": {"links": {"bandcamp": "https://b.bandcamp.com/track/s"}, "search_fallbacks": [],
-                       "songlink": null, "artist": "A"}}
-            """#
-        let result = try JSONDecoder().decode(MakeClipResult.self, from: Data(json.utf8))
-        #expect(result.links?.links["bandcamp"] == "https://b.bandcamp.com/track/s")
-        #expect(result.links?.songlink == nil)
-    }
-
     @Test func parsingReadsTheLinesOfOldPosts() {
         let old = """
             🎵 Oasis — Slide Away

@@ -17,16 +17,6 @@ struct FeedbackTests {
         #expect(parseTimestamp(text) == nil)
     }
 
-    @Test func plainMessagesHaveNoEmoji() {
-        #expect(PythonEngine.plainMessage("🍎 looking up album metadata/artwork on iTunes …")
-                == "Looking up album metadata/artwork on iTunes …")
-        #expect(PythonEngine.plainMessage("✂ cutting from the local audio file …") == "Cutting from the local audio file …")
-        #expect(PythonEngine.plainMessage("  using iTunes (In Rainbows)") == "Using iTunes (In Rainbows)")
-        #expect(PythonEngine.plainMessage("✅ /tmp/a.mp4  (30.0s, 3.6 MB)") == "/tmp/a.mp4  (30.0s, 3.6 MB)")
-        #expect(PythonEngine.plainMessage("🎬") == "")
-        #expect(PythonEngine.plainMessage("no artwork found") == "No artwork found")
-    }
-
     @Test func everyStepHasARealSymbol() {
         for step in MakeStep.allCases {
             #expect(NSImage(systemSymbolName: step.symbol, accessibilityDescription: nil) != nil, "\(step)")

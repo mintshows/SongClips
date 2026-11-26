@@ -18,6 +18,9 @@ final class FakeHTTP: HTTPClient, @unchecked Sendable {
         self.replies = replies
     }
 
+    /// Replies with a binary body, for example an image, by URL path. They come before `replies`.
+    var dataReplies: [String: Data] = [:]
+
     var requests: [URLRequest] { lock.withLock { log } }
 
     func requests(to path: String) -> [URLRequest] { requests.filter { Self.keys(for: $0).contains(path) } }
@@ -29,6 +32,11 @@ final class FakeHTTP: HTTPClient, @unchecked Sendable {
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if let path = Self.keys(for: request).first(where: { dataReplies[$0] != nil }) {
+            lock.withLock { log.append(request) }
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (dataReplies[path]!, response)
+        }
         let reply: Reply = lock.withLock {
             log.append(request)
             guard let path = Self.keys(for: request).first(where: { replies[$0] != nil }),
