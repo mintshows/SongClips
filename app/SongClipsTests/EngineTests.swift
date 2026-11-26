@@ -71,41 +71,4 @@ struct EngineDecodingTests {
         #expect(formatTime(59.6) == "1:00")
         #expect(formatTime(nil) == "")
     }
-
-    @Test func parsesProgressLines() {
-        let event = PythonEngine.event(from: #"{"type": "progress", "step": "render", "message": "rendering"}"#)
-        #expect(event == EngineEvent(type: "progress", step: "render", message: "rendering"))
-        let plain = PythonEngine.event(from: "Traceback (most recent call last):")
-        #expect(plain.type == "log")
-        #expect(plain.message == "Traceback (most recent call last):")
-    }
-}
-
-/// These run the real Python script from the app bundle. They need no network.
-@Suite("Engine process")
-struct EngineProcessTests {
-    @Test func scriptShipsInTheApp() {
-        #expect(PythonEngine.scriptURL != nil)
-    }
-
-    @Test func returnsStdout() async throws {
-        let data = try await PythonEngine.run(["--help"])
-        #expect(String(decoding: data, as: UTF8.self).contains("usage:"))
-    }
-
-    @Test func reportsTheErrorMessage() async {
-        await #expect {
-            try await PythonEngine.run(["--sources", "--", "only-one-name"])
-        } throws: { error in
-            (error as? EngineError)?.message.contains("--sources needs") == true
-        }
-    }
-
-    @Test func cancellationStopsTheProcess() async {
-        // A search that would take a long time; it is cancelled at once.
-        let task = Task { try await PythonEngine.run(["--search-songs=radiohead"]) }
-        task.cancel()
-        let result = await task.result
-        #expect(throws: CancellationError.self) { try result.get() }
-    }
 }

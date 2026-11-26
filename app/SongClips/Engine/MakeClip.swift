@@ -46,11 +46,11 @@ enum ClipFormat: String, CaseIterable, Identifiable, Sendable, Codable {
     var aspectRatio: CGFloat { CGFloat(size.width) / CGFloat(size.height) }
 }
 
-/// The JSON that `songclip.py --json` prints after it makes a clip.
-struct MakeClipResult: Decodable, Sendable, Equatable {
-    /// Absolute path of the MP4. With `--no-video`, the app writes this file after the engine.
+/// The files of a new clip.
+struct MakeClipResult: Sendable, Equatable {
+    /// Absolute path of the MP4. The render writes this file after `ClipFileMaker`.
     var output: String
-    /// Absolute path of the AAC audio clip, with `--no-video`. The app deletes it after the render.
+    /// Absolute path of the AAC audio clip. The app deletes it after the render.
     var audio: String?
     /// Absolute path of the cover JPEG.
     var cover: String?
@@ -60,16 +60,11 @@ struct MakeClipResult: Decodable, Sendable, Equatable {
     var seconds: Double?
     /// Where the artwork came from, for example "iTunes (In Rainbows)".
     var artwork: String?
-    /// Every streaming link the engine found, when the links lookup worked.
+    /// Every streaming link the app found, when the links lookup worked.
     var links: EngineLinks?
-
-    enum CodingKeys: String, CodingKey {
-        case output, audio, cover, seconds, artwork, links
-        case shareText = "share_text"
-    }
 }
 
-/// Everything the engine needs to make one clip.
+/// Everything the app needs to make one clip.
 struct MakeClipRequest: Sendable {
     var song: Song
     var source: Source
@@ -80,36 +75,13 @@ struct MakeClipRequest: Sendable {
     var style: ClipStyle
     /// The lyric lines of the clip, with times from the start of the clip (issue #26).
     var lyrics: [TimedLyric] = []
-    /// The cached song audio. Without it the engine downloads the part again.
+    /// The cached song audio. Without it the app downloads the part of the clip again.
     var audioFile: URL?
     /// The clip folder in the library (clips/<uuid>/).
     var outputFolder: URL
-
-    /// The `songclip.py` arguments. Values use the `--opt=value` form, and names follow `--`,
-    /// so text that starts with "-" cannot become an option. The app renders the video
-    /// (`ClipRenderer`) and finds the streaming links (`SongLinkFinder`), so the engine does not.
-    var arguments: [String] {
-        var args = [
-            "--json", "--no-reveal", "--no-links", "--no-video",
-            "--outdir=\(outputFolder.path)",
-            "--url=\(source.url)",
-            "--duration=\(Self.number(lengthSeconds))",
-        ]
-        if let audioFile { args.append("--audio-file=\(audioFile.path)") }
-        if fadeIn > 0 { args.append("--fade-in=\(Self.number(fadeIn))") }
-        if fadeOut > 0 { args.append("--fade-out=\(Self.number(fadeOut))") }
-        if let album = song.album, !album.isEmpty { args.append("--album=\(album)") }
-        args += ["--", song.artist, song.title, Self.number(startSeconds)]
-        return args
-    }
-
-    /// 270 -> "270.00". The engine reads plain seconds.
-    static func number(_ value: Double) -> String {
-        String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), max(0, value))
-    }
 }
 
-/// The named steps that `songclip.py --progress-json` reports while it makes a clip.
+/// The named steps of the make step, for the progress of a clip.
 enum MakeStep: String, CaseIterable, Sendable {
     case lookup, download, artwork, render, links, done
 
@@ -146,15 +118,9 @@ extension EngineAPI {
     /// Makes the clip files in `request.outputFolder`, then finds the streaming links with
     /// `links`. Progress steps go to `onStep`. When no link source answers, the clip has only
     /// search links.
-    static func makeClip(_ request: MakeClipRequest, links: SongLinkFinder? = nil,
+    static func makeClip(_ request: MakeClipRequest, files: ClipFileMaker = .app(), links: SongLinkFinder? = nil,
                          onStep: @escaping @Sendable (MakeStep?, String) -> Void) async throws -> MakeClipResult {
-        try FileManager.default.createDirectory(at: request.outputFolder, withIntermediateDirectories: true)
-        let data = try await PythonEngine.run(request.arguments) { event in
-            // The engine ends with "done", but the links step comes after it.
-            let step = event.step.flatMap(MakeStep.init(rawValue:))
-            onStep(step == .done ? nil : step, PythonEngine.plainMessage(event.message))
-        }
-        var result = try decodeResult(data)
+        var result = try await files.make(request, onStep: onStep)
         result.seconds = try await renderVideo(request, result: result) { onStep(.render, $0) }
         useOwnCover(request.style, result: &result)
         onStep(.links, "Finding streaming links…")
@@ -165,12 +131,12 @@ extension EngineAPI {
         return result
     }
 
-    /// Draws the frame from the cover, then writes the MP4 with the audio clip of the engine.
+    /// Draws the frame from the cover, then writes the MP4 with the audio clip.
     /// The audio file is deleted after. Returns the length of the video.
     static func renderVideo(_ request: MakeClipRequest, result: MakeClipResult,
                             onMessage: @escaping @Sendable (String) -> Void) async throws -> Double {
         guard let audioPath = result.audio else {
-            throw EngineError(message: "The engine finished, but it gave no audio for the video.")
+            throw EngineError(message: "The audio of the clip is missing.")
         }
         let audio = URL(filePath: audioPath)
         defer { try? FileManager.default.removeItem(at: audio) }
@@ -209,22 +175,9 @@ extension EngineAPI {
         guard (try? FileManager.default.copyItem(at: image, to: cover)) != nil else { return }
         result.cover = cover.path
     }
-
-    static func decodeResult(_ data: Data) throws -> MakeClipResult {
-        let result: MakeClipResult
-        do {
-            result = try JSONDecoder().decode(MakeClipResult.self, from: data)
-        } catch {
-            throw EngineError(message: "The engine finished, but its result was not readable.")
-        }
-        guard FileManager.default.fileExists(atPath: result.audio ?? result.output) else {
-            throw EngineError(message: "The engine finished, but its file is missing.")
-        }
-        return result
-    }
 }
 
-/// Turns the engine result into library records.
+/// Turns the files of a new clip into library records.
 enum MadeClip {
     /// The clip and its render records. Paths become relative to `supportFolder`.
     /// Files outside the clip folder are ignored.

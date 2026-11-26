@@ -4,6 +4,10 @@ Make a short, shareable video clip of a song for social media.
 
 This repository holds the original Python command-line scripts. A native macOS app (SwiftUI) is in progress. See the [milestones](../../milestones) for the plan.
 
+## macOS app
+
+The app is in `app/`. Open `app/SongClips.xcodeproj` in Xcode. The app needs `yt-dlp` and `ffmpeg` (`brew install yt-dlp ffmpeg`). It does not need Python.
+
 ## Scripts
 
 | Script | What it does |

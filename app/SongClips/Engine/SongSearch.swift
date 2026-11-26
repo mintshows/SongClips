@@ -110,9 +110,17 @@ struct VideoEntry: Decodable, Sendable, Hashable {
     var artist: String?
     var track: String?
     var webpageURL: String?
+    /// The still images of the video, in the full video data only.
+    var thumbnails: [Thumbnail]?
+
+    struct Thumbnail: Decodable, Sendable, Hashable {
+        var url: String
+        var width: Double?
+        var height: Double?
+    }
 
     enum CodingKeys: String, CodingKey {
-        case id, url, title, channel, uploader, duration, artist, track, webpageURL = "webpage_url"
+        case id, url, title, channel, uploader, duration, artist, track, thumbnails, webpageURL = "webpage_url"
     }
 
     /// The channel, or the uploader when the channel is missing.

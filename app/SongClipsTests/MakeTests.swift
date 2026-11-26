@@ -16,50 +16,6 @@ struct MakeTests {
                         outputFolder: folder)
     }
 
-    @Test func argumentsCarryTheClipChoice() {
-        let args = request().arguments
-        #expect(args.contains("--json"))
-        #expect(args.contains("--no-reveal"))
-        #expect(args.contains("--no-links"), "The app finds the links in Swift")
-        #expect(args.contains("--no-video"), "The app renders the video in Swift")
-        #expect(args.contains("--outdir=/Library/clips/ABC"))
-        #expect(args.contains("--url=https://www.youtube.com/watch?v=V_Ydoe4Q-Gg"))
-        #expect(args.contains("--duration=30.00"))
-        #expect(args.contains("--audio-file=/cache/audio/V_Ydoe4Q-Gg.m4a"))
-        #expect(args.contains("--fade-in=0.50"))
-        #expect(args.contains("--fade-out=1.50"))
-        #expect(args.contains("--album=In Rainbows"))
-        #expect(!args.contains("--square"))
-        #expect(Array(args.suffix(4)) == ["--", "Radiohead", "Weird Fishes/Arpeggi", "270.00"])
-    }
-
-    @Test func argumentsLeaveOutUnusedOptions() {
-        let args = request(format: .square, fades: false, audio: false).arguments
-        #expect(!args.contains("--square"), "The app draws the frame, so the engine does not need the format")
-        #expect(!args.contains { $0.hasPrefix("--fade") })
-        #expect(!args.contains { $0.hasPrefix("--audio-file") })
-    }
-
-    @Test func namesThatStartWithADashStayPositional() {
-        var request = request()
-        request.song.artist = "-M-"
-        let args = request.arguments
-        let separator = args.firstIndex(of: "--")!
-        #expect(args[separator + 1] == "-M-")
-    }
-
-    @Test func decodesTheEngineResult() throws {
-        let json = """
-        {"match": {"title": "x"}, "output": "/a/b.mp4", "cover": "/a/b.jpg", "seconds": 30.02,
-         "artwork": "iTunes (In Rainbows)", "share_text": "Radiohead - Weird Fishes\\nhttps://song.link/x"}
-        """
-        let result = try JSONDecoder().decode(MakeClipResult.self, from: Data(json.utf8))
-        #expect(result.output == "/a/b.mp4")
-        #expect(result.cover == "/a/b.jpg")
-        #expect(result.seconds == 30.02)
-        #expect(result.shareText?.hasPrefix("Radiohead") == true)
-    }
-
     @Test func recordsUseLibraryPathsAndFileSizes() throws {
         let support = FileManager.default.temporaryDirectory.appending(path: "make-\(UUID().uuidString)")
         let folder = support.appending(path: "clips/ABC")

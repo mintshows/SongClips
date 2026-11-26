@@ -157,6 +157,8 @@ struct SongLinkFinder: Sendable {
         var trackName: String?
         var collectionName: String?
         var seconds: Double?
+        /// The 100 × 100 cover. "100x100bb" in the URL can become a larger size.
+        var artworkUrl100: String?
 
         init(_ json: [String: Any]) {
             trackId = (json["trackId"] as? NSNumber)?.int64Value
@@ -165,6 +167,7 @@ struct SongLinkFinder: Sendable {
             trackName = json["trackName"] as? String
             collectionName = json["collectionName"] as? String
             seconds = (json["trackTimeMillis"] as? NSNumber).map { $0.doubleValue / 1000 }
+            artworkUrl100 = json["artworkUrl100"] as? String
         }
     }
 
