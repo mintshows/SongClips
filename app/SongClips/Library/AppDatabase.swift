@@ -125,6 +125,11 @@ final class AppDatabase: Sendable {
                 t.column("updatedAt", .datetime).notNull()
             }
         }
+        migrator.registerMigration("v6: lyrics timing") { db in
+            // Seconds to add to the lyric times for this source, when its intro is longer or
+            // shorter than the album version (issue #25).
+            try db.alter(table: "source") { t in t.add(column: "lyricsOffset", .double).notNull().defaults(to: 0) }
+        }
 
         return migrator
     }
@@ -153,11 +158,20 @@ extension AppDatabase {
                 source.id = existing.id
                 source.createdAt = existing.createdAt
                 source.audioPath = source.audioPath ?? existing.audioPath
+                // Only setLyricsOffset changes the lyrics timing of a source.
+                source.lyricsOffset = existing.lyricsOffset
                 try source.update(db)
             } else {
                 try source.insert(db)
             }
             return source
+        }
+    }
+
+    /// Sets the lyrics timing of the source: the seconds to add to the lyric times.
+    func setLyricsOffset(sourceId: Int64, seconds: Double) throws {
+        try writer.write { db in
+            _ = try Source.filter(id: sourceId).updateAll(db, Column("lyricsOffset").set(to: seconds))
         }
     }
 

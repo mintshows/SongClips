@@ -79,7 +79,6 @@ struct ClipView: View {
                 Text(model.target.artist).foregroundStyle(.secondary)
             }
             Spacer()
-            if model.song != nil { lyricsButton }
             if let source = model.source {
                 VStack(alignment: .trailing, spacing: 3) {
                     Text("Audio source").font(.caption).foregroundStyle(.secondary)
@@ -88,25 +87,6 @@ struct ClipView: View {
                 }
             }
         }
-    }
-
-    /// The lyrics state. A click opens the lyrics text.
-    private var lyricsButton: some View {
-        Button {
-            showsLyrics = true
-        } label: {
-            HStack(spacing: 6) {
-                if lyrics.phase == .searching || lyrics.phase == .idle {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: lyrics.errorMessage == nil ? "quote.bubble" : "exclamationmark.triangle")
-                }
-                Text(lyrics.summary)
-            }
-        }
-        .disabled(lyrics.phase == .searching || lyrics.phase == .idle)
-        .help(lyrics.errorMessage ?? "Shows the lyrics. You can edit the text and the times.")
-        .padding(.trailing, 12)
     }
 
     private func downloading(_ progress: Double?) -> some View {
@@ -195,7 +175,22 @@ struct ClipView: View {
                 .fixedSize()
                 .help("Moves the clip to the loudest part of the song. This is often the chorus.")
             }
-            Spacer(minLength: 0)
+
+            LyricLinesView(lyrics: lyrics, offset: model.lyricsOffset, start: model.start, end: model.end,
+                           songEnd: model.duration, playhead: model.isPlaying ? model.playhead : nil) { line in
+                model.startAtLyric(line.start)
+            } onNudge: { seconds in
+                model.nudgeLyrics(by: seconds)
+            } onResetTiming: {
+                model.setLyricsOffset(0)
+            } onEdit: {
+                showsLyrics = true
+            }
+            .frame(minHeight: 110, maxHeight: .infinity)
+
+            if let message = model.lyricsOffsetError {
+                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.callout)
+            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

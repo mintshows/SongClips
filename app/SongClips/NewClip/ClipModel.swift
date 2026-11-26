@@ -37,6 +37,8 @@ final class ClipModel {
     }
 
     static let lengths: [Double] = [15, 30, 60]
+    /// One click of the lyrics timing control.
+    static let lyricsStep = 0.5
     static let fadeInSeconds = 0.5
     static let fadeOutSeconds = 1.5
 
@@ -51,6 +53,10 @@ final class ClipModel {
     private(set) var length: Double = 30
     var fadeIn = true
     var fadeOut = true
+    /// The seconds to add to the lyric times for this source (issue #25).
+    private(set) var lyricsOffset: Double = 0
+    /// Set when the library could not save the lyrics timing.
+    private(set) var lyricsOffsetError: String?
     private(set) var isPlaying = false
     private(set) var playhead: Double = 0
 
@@ -84,6 +90,7 @@ final class ClipModel {
             }
             self.song = song
             self.source = source
+            lyricsOffset = source.lyricsOffset
 
             let file: URL
             if let path = source.audioPath, FileManager.default.fileExists(atPath: AppInfo.fileURL(forLibraryPath: path).path) {
@@ -138,6 +145,28 @@ final class ClipModel {
     }
 
     func useLoudestPart() { setStart(waveform.loudestStart(length: length)) }
+
+    /// Starts the clip at a lyric line. With a fade in, the clip starts a little earlier, so the
+    /// fade is done when the line starts.
+    func startAtLyric(_ seconds: Double) {
+        setStart(seconds - (fadeIn ? Self.fadeInSeconds : 0))
+    }
+
+    // MARK: Lyrics timing
+
+    /// Moves the lyrics later (more than 0) or earlier (less than 0), and keeps the timing for this source.
+    func nudgeLyrics(by seconds: Double) { setLyricsOffset(lyricsOffset + seconds) }
+
+    func setLyricsOffset(_ seconds: Double) {
+        let value = (seconds * 10).rounded() / 10
+        lyricsOffset = value
+        do {
+            try database.setLyricsOffset(sourceId: target.sourceId, seconds: value)
+            lyricsOffsetError = nil
+        } catch {
+            lyricsOffsetError = "The library could not save the lyrics timing: \(error.localizedDescription)"
+        }
+    }
 
     // MARK: Playback
 

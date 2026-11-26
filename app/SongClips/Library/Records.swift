@@ -36,6 +36,9 @@ struct Source: Codable, Sendable, Identifiable, Equatable, FetchableRecord, Muta
     /// The whole song audio in the cache, when downloaded.
     var audioPath: String?
     var createdAt = Date()
+    /// The seconds to add to the lyric times, when the intro of this video is longer (more than 0)
+    /// or shorter (less than 0) than the album version (issue #25).
+    var lyricsOffset: Double = 0
 
     static let song = belongsTo(Song.self)
 
