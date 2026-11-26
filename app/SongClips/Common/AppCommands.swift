@@ -178,9 +178,9 @@ struct AppCommands: Commands {
             .keyboardShortcut(.loudestPart)
             .disabled(!ready)
         if let model = clip?.model {
-            Toggle("Fade In", isOn: Binding(get: { model.fadeIn }, set: { model.fadeIn = $0 }))
+            Toggle("Fade In", isOn: Binding(get: { model.fadeIn }, set: { model.setFadeIn($0) }))
                 .disabled(!ready)
-            Toggle("Fade Out", isOn: Binding(get: { model.fadeOut }, set: { model.fadeOut = $0 }))
+            Toggle("Fade Out", isOn: Binding(get: { model.fadeOut }, set: { model.setFadeOut($0) }))
                 .disabled(!ready)
         } else {
             Toggle("Fade In", isOn: .constant(false)).disabled(true)
@@ -222,7 +222,7 @@ struct AppCommands: Commands {
         }
         .disabled(library.map { ClipDraft(remaking: $0.summary) == nil } ?? true)
         Divider()
-        Button("Delete Clip…") { library?.delete() }
+        Button("Delete Clip") { library?.delete() }
             .keyboardShortcut(.deleteClip)
             .disabled(library == nil)
     }

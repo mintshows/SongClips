@@ -8,7 +8,6 @@ struct LibraryView: View {
     var onNewClip: () -> Void
 
     @State private var showsDetail = true
-    @State private var pendingDelete: ClipSummary?
     /// The Share screen or the Make screen, in a sheet.
     @State private var sheet: LibrarySheet?
     @State private var didOpenShareForTest = false
@@ -65,7 +64,7 @@ struct LibraryView: View {
                                    onSaveToPhotos: { Task { await model.saveToPhotos(summary) } },
                                    onPostToSites: { summary.clip.id.map { sheet = .share($0) } },
                                    onMakeAgain: { format in makeAgain(summary, in: format) },
-                                   onDelete: { pendingDelete = summary })
+                                   onDelete: { model.delete(summary) })
                         .id(summary.clip.id)
                 } else {
                     ContentUnavailableView("No clip selected", systemImage: "film",
@@ -81,7 +80,7 @@ struct LibraryView: View {
                            makeAgain: { makeAgain(summary, in: $0) },
                            saveToPhotos: { Task { await model.saveToPhotos(summary) } },
                            showInFinder: { reveal(summary) },
-                           delete: { pendingDelete = summary })
+                           delete: { model.delete(summary) })
         })
         #if DEBUG
         .task(id: model.selected?.clip.id) {
@@ -92,13 +91,7 @@ struct LibraryView: View {
             sheet = .share(id)
         }
         #endif
-        .confirmationDialog("Delete this clip?", isPresented: Binding(
-            get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }
-        ), presenting: pendingDelete) { summary in
-            Button("Move to Trash", role: .destructive) { model.delete(summary) }
-        } message: { summary in
-            Text("The video, cover and links files of “\(summary.song.title)” go to the Trash. Posts on social media stay online.")
-        }
+        .registersUndo(in: [model])
     }
 
     @ViewBuilder
@@ -180,7 +173,7 @@ struct LibraryView: View {
         }
         MakeAgainMenu(summary: summary) { format in makeAgain(summary, in: format) }
         Divider()
-        Button("Delete Clip…", role: .destructive) { pendingDelete = summary }
+        Button("Delete Clip", role: .destructive) { model.delete(summary) }
     }
 
     @ViewBuilder
@@ -482,7 +475,7 @@ private struct ClipDetailView: View {
                     }
                     .disabled(isSavingToPhotos)
                     Button(role: .destructive, action: onDelete) {
-                        Label("Delete Clip…", systemImage: "trash")
+                        Label("Delete Clip", systemImage: "trash")
                     }
                 }
 

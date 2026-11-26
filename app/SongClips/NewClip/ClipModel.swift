@@ -28,7 +28,7 @@ extension ClipDraft {
 
 /// State of the Clip screen: the cached song audio, the waveform, the clip window and playback.
 @Observable @MainActor
-final class ClipModel {
+final class ClipModel: UndoRegistering {
     enum Phase: Equatable {
         case loading(String)
         case downloading(Double?)
@@ -51,8 +51,8 @@ final class ClipModel {
     private(set) var waveform: Waveform = .empty
     private(set) var start: Double = 0
     private(set) var length: Double = 30
-    var fadeIn = true
-    var fadeOut = true
+    private(set) var fadeIn = true
+    private(set) var fadeOut = true
     /// The seconds to add to the lyric times for this source (issue #25).
     private(set) var lyricsOffset: Double = 0
     /// Set when the library could not save the lyrics timing.
@@ -62,6 +62,10 @@ final class ClipModel {
 
     private var player: AVAudioPlayer?
     private var playTask: Task<Void, Never>?
+
+    @ObservationIgnored weak var undoManager: UndoManager?
+    /// The clip window when a drag began. One drag is one undo action.
+    @ObservationIgnored private var dragOrigin: ClipWindow?
 
     init(target: ClipTarget, database: AppDatabase) {
         self.target = target
@@ -124,6 +128,16 @@ final class ClipModel {
         }
     }
 
+    #if DEBUG
+    /// For tests: the clip screen is ready with this waveform and no audio player.
+    func prepareForTests(waveform: Waveform) {
+        self.waveform = waveform
+        length = min(30, duration)
+        start = 0
+        phase = .ready
+    }
+    #endif
+
     func retry() async {
         phase = .loading("Loading…")
         await prepare()
@@ -131,25 +145,81 @@ final class ClipModel {
 
     // MARK: Clip window
 
+    /// The values that Undo puts back.
+    struct ClipWindow: Equatable {
+        var start: Double
+        var length: Double
+        var fadeIn: Bool
+        var fadeOut: Bool
+    }
+
+    var window: ClipWindow { ClipWindow(start: start, length: length, fadeIn: fadeIn, fadeOut: fadeOut) }
+
     func setStart(_ seconds: Double) {
-        let latest = max(0, duration - length)
-        start = (min(max(0, seconds), latest) * 10).rounded() / 10
-        if isPlaying { play() } else { playhead = start }
+        change("Move Clip") { place(seconds) }
     }
 
     func nudge(by seconds: Double) { setStart(start + seconds) }
 
     func setLength(_ seconds: Double) {
-        length = min(seconds, duration)
-        setStart(start)
+        change("Change Length") {
+            length = min(seconds, duration)
+            place(start)
+        }
     }
 
-    func useLoudestPart() { setStart(waveform.loudestStart(length: length)) }
+    func useLoudestPart() {
+        change("Move to Loudest Part") { place(waveform.loudestStart(length: length)) }
+    }
 
     /// Starts the clip at a lyric line. With a fade in, the clip starts a little earlier, so the
     /// fade is done when the line starts.
     func startAtLyric(_ seconds: Double) {
-        setStart(seconds - (fadeIn ? Self.fadeInSeconds : 0))
+        change("Start at Lyric Line") { place(seconds - (fadeIn ? Self.fadeInSeconds : 0)) }
+    }
+
+    func setFadeIn(_ on: Bool) {
+        change("Fade In") { fadeIn = on }
+    }
+
+    func setFadeOut(_ on: Bool) {
+        change("Fade Out") { fadeOut = on }
+    }
+
+    /// Moves the clip while the pointer drags the clip window.
+    func drag(to seconds: Double) {
+        if dragOrigin == nil { dragOrigin = window }
+        place(seconds)
+    }
+
+    /// Ends the drag. The undo puts the clip back where it was when the drag began.
+    func endDrag() {
+        if let dragOrigin { registerUndo("Move Clip", from: dragOrigin) }
+        dragOrigin = nil
+    }
+
+    /// Puts the start in the song, on a tenth of a second.
+    private func place(_ seconds: Double) {
+        let latest = max(0, duration - length)
+        start = (min(max(0, seconds), latest) * 10).rounded() / 10
+        if isPlaying { play() } else { playhead = start }
+    }
+
+    private func change(_ name: String, _ body: () -> Void) {
+        let before = window
+        body()
+        registerUndo(name, from: before)
+    }
+
+    private func registerUndo(_ name: String, from old: ClipWindow) {
+        undoManager?.registerChange(name, on: self, from: old, to: window) { $0.apply($1) }
+    }
+
+    private func apply(_ window: ClipWindow) {
+        length = window.length
+        fadeIn = window.fadeIn
+        fadeOut = window.fadeOut
+        place(window.start)
     }
 
     // MARK: Lyrics timing
@@ -158,6 +228,14 @@ final class ClipModel {
     func nudgeLyrics(by seconds: Double) { setLyricsOffset(lyricsOffset + seconds) }
 
     func setLyricsOffset(_ seconds: Double) {
+        let old = lyricsOffset
+        saveLyricsOffset(seconds)
+        undoManager?.registerChange("Change Lyrics Timing", on: self, from: old, to: lyricsOffset) {
+            $0.saveLyricsOffset($1)
+        }
+    }
+
+    private func saveLyricsOffset(_ seconds: Double) {
         let value = (seconds * 10).rounded() / 10
         lyricsOffset = value
         do {

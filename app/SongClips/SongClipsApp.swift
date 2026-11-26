@@ -5,6 +5,14 @@ struct SongClipsApp: App {
     /// The library database. Nil when it cannot open; the window then shows the error.
     private let database: Result<AppDatabase, Error> = Result { try AppDatabase.openShared() }
 
+    init() {
+        // The files of clips deleted in an earlier run go to the Trash. Undo cannot get them back.
+        // Not in tests, because a test run must not change the library of the app.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            LibraryModel.emptyHoldingFolder()
+        }
+    }
+
     var body: some Scene {
         WindowGroup(id: AppInfo.mainWindowID) {
             Group {

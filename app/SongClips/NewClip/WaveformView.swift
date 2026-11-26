@@ -6,6 +6,10 @@ struct WaveformView: View {
     var start: Double
     var length: Double
     var playhead: Double?
+    /// Moves the clip for a drag or a click. `onDragEnd` follows, so one drag is one undo action.
+    var onDrag: (Double) -> Void
+    var onDragEnd: () -> Void
+    /// Moves the clip in one step, for VoiceOver.
     var onSetStart: (Double) -> Void
 
     /// Seconds between the pointer and the clip start, fixed when a drag begins.
@@ -45,9 +49,12 @@ struct WaveformView: View {
                         if dragOffset == nil {
                             dragOffset = (began >= start && began <= start + length) ? began - start : 0
                         }
-                        onSetStart(now - (dragOffset ?? 0))
+                        onDrag(now - (dragOffset ?? 0))
                     }
-                    .onEnded { _ in dragOffset = nil }
+                    .onEnded { _ in
+                        dragOffset = nil
+                        onDragEnd()
+                    }
             )
         }
         .accessibilityElement()

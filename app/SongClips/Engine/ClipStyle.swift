@@ -216,6 +216,23 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
         lyrics = value(.lyrics, .none)
     }
 
+    /// The name of the change from `old` to this style, for Edit › Undo (issue #67).
+    func changeName(from old: ClipStyle) -> String {
+        if ownImage != old.ownImage { return ownImage == nil ? "Remove Image" : "Change Image" }
+        let changes: [(Bool, String)] = [
+            (format != old.format, "Change Format"),
+            (layout != old.layout, "Change Template"),
+            (background != old.background, "Change Background"),
+            (artSize != old.artSize, "Change Art Size"),
+            (font != old.font, "Change Font"),
+            (highlight != old.highlight, "Change Highlight"),
+            (progressBar != old.progressBar, "Progress Bar"),
+            (lyrics != old.lyrics, "Change Lyrics Style"),
+        ]
+        let names = changes.filter(\.0).map(\.1)
+        return names.count == 1 ? names[0] : "Change Look"
+    }
+
     var json: String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
