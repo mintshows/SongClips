@@ -62,6 +62,17 @@ struct ContentView: View {
             selection = .browser
         })
         .environment(\.postingCenter, posting)
+        .focusedSceneValue(\.appActions, AppActions(
+            newClip: {
+                newClipPath.removeAll()
+                selection = .newClip
+            },
+            show: { selection = $0 },
+            importOldClips: {
+                selection = .library
+                Task { await library.importOldClips() }
+            },
+            isImporting: library.isImporting))
         .navigationTitle(AppInfo.name)
         .tint(.orange)
         .task { await library.observe() }
@@ -85,6 +96,7 @@ struct ContentView: View {
                 selection = .browser
             }
             DebugSnapshot.scheduleIfRequested()
+            DebugMenuDump.scheduleIfRequested()
             // Test hook: -SCOpenSettings YES opens the Settings window.
             if UserDefaults.standard.bool(forKey: "SCOpenSettings") { openSettings() }
         }

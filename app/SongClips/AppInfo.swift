@@ -2,6 +2,9 @@ import Foundation
 
 /// App-wide names and folders. The app name is a placeholder until issue #2 is decided.
 enum AppInfo {
+    /// The ID of the main window, for File > New Window.
+    static let mainWindowID = "main"
+
     /// The name people see. It is also the default name of the Photos album.
     static var name: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "SongClips"

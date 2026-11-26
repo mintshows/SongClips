@@ -5,6 +5,8 @@ struct ClipView: View {
     @State private var model: ClipModel
     @State private var lyrics: LyricsModel
     @State private var showsLyrics = false
+    /// False while a later screen covers this one, so the menu bar does not act on it.
+    @State private var isVisible = false
     var onNext: (ClipDraft) -> Void
 
     init(target: ClipTarget, database: AppDatabase, lyricsClient: LRCLibClient = .app(),
@@ -58,7 +60,18 @@ struct ClipView: View {
             if ready, UserDefaults.standard.bool(forKey: "SCAutoMake") { onNext(model.draft) }
         }
         #endif
-        .onDisappear { model.stop() }
+        .onAppear { isVisible = true }
+        .onDisappear {
+            isVisible = false
+            model.stop()
+        }
+        .focusedSceneValue(\.clipScreen, isVisible ? ClipScreenActions(
+            model: model,
+            editLyrics: { if model.song != nil { showsLyrics = true } },
+            next: {
+                model.stop()
+                onNext(model.draft)
+            }) : nil)
     }
 
     // MARK: Header

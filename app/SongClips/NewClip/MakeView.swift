@@ -61,6 +61,7 @@ struct MakeView: View {
         }
         .navigationTitle(onDone == nil ? "Make the clip" : "Make again")
         .onDisappear { model.cancel() }
+        .focusedSceneValue(\.styleScreen, canMake ? StyleScreenActions(make: model.make) : nil)
         .task {
             if startsNow, model.phase == .choosing { model.make() }
         }
@@ -70,6 +71,14 @@ struct MakeView: View {
             if UserDefaults.standard.bool(forKey: "SCAutoMake"), model.phase == .choosing { model.make() }
         }
         #endif
+    }
+
+    /// True when the Make button shows: before the clip is made, or after it failed.
+    private var canMake: Bool {
+        switch model.phase {
+        case .choosing, .failed: true
+        case .making, .done: false
+        }
     }
 
     // MARK: Header
