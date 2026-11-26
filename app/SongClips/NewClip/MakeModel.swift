@@ -18,6 +18,7 @@ final class MakeModel {
     /// False when the clip is made again from the library: then the style of the next new
     /// clip does not change.
     let remembersStyle: Bool
+    let templates: TemplateLibrary
     private(set) var phase: Phase = .choosing
     private(set) var song: Song?
     /// The step that runs now. Nil before the first step.
@@ -33,8 +34,9 @@ final class MakeModel {
     init(draft: ClipDraft, database: AppDatabase, style: ClipStyle? = nil) {
         self.draft = draft
         self.database = database
-        self.style = style ?? ClipStyleDefaults.load()
+        self.style = style ?? TemplateLibrary.newClipStyle(database: database)
         remembersStyle = style == nil
+        templates = TemplateLibrary(database: database)
         song = try? database.song(id: draft.songId)
     }
 

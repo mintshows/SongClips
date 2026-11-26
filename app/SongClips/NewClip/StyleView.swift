@@ -8,12 +8,18 @@ struct StyleView: View {
     var content: ClipContent
     /// The length of the clip, for the progress bar of the preview.
     var seconds: Double
+    /// The saved templates. Nil hides them.
+    var templates: TemplateLibrary?
 
     @State private var playing = false
     @State private var choosingImage = false
     /// The use of the next image file that the user chooses.
     @State private var nextUse: OwnImage.Use = .background
     @State private var imageError: String?
+    /// The name in the Save alert. Nil when the alert is closed.
+    @State private var newTemplateName: String?
+    @State private var renaming: SavedTemplate?
+    @State private var renameText = ""
 
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
@@ -32,6 +38,36 @@ struct StyleView: View {
             case .success(let url): useImage(url, as: nextUse)
             case .failure(let error): imageError = error.localizedDescription
             }
+        }
+        .alert("Save the look as a template", isPresented: Binding(get: { newTemplateName != nil },
+                                                                  set: { if !$0 { newTemplateName = nil } })) {
+            TextField("Name", text: Binding(get: { newTemplateName ?? "" }, set: { newTemplateName = $0 }))
+            Button("Save") {
+                if let name = newTemplateName { templates?.save(name: name, style: style) }
+                newTemplateName = nil
+            }
+            .disabled(newTemplateName?.trimmingCharacters(in: .whitespaces).isEmpty ?? true)
+            Button("Cancel", role: .cancel) { newTemplateName = nil }
+        } message: {
+            if templates?.hasTemplate(named: newTemplateName ?? "") == true {
+                Text("A template with this name is saved. Save replaces its look.")
+            } else {
+                Text("The template keeps all of this look but the format, so you can use it in any size.")
+            }
+        }
+        .alert("Rename the template", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Rename") {
+                if let renaming { templates?.rename(renaming, to: renameText) }
+                renaming = nil
+            }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        }
+        .alert("Templates", isPresented: Binding(get: { templates?.errorMessage != nil },
+                                                 set: { if !$0 { templates?.errorMessage = nil } })) {
+            Button("OK") { templates?.errorMessage = nil }
+        } message: {
+            Text(templates?.errorMessage ?? "")
         }
         .alert("The image was not added", isPresented: Binding(get: { imageError != nil }, set: { if !$0 { imageError = nil } })) {
             Button("OK") { imageError = nil }
@@ -124,6 +160,12 @@ struct StyleView: View {
                             style.layout = layout
                         }
                     }
+                }
+            }
+
+            if let templates {
+                section("My templates") {
+                    myTemplates(templates)
                 }
             }
 
@@ -227,6 +269,34 @@ struct StyleView: View {
                     .help("The look of the first version: blurred cover, medium art, sans font, no progress bar.")
             }
         }
+    }
+
+    @ViewBuilder
+    private func myTemplates(_ library: TemplateLibrary) -> some View {
+        if library.templates.isEmpty {
+            Text("Save this look to use it again. A template can also be the start for new clips.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        ForEach(library.templates) { template in
+            TemplateRow(template: template, selected: template.matches(style)) {
+                style = template.applied(to: style)
+            } onRename: {
+                renameText = template.name
+                renaming = template
+            } onDefault: {
+                library.setDefault(template.isDefault ? nil : template)
+            } onDelete: {
+                library.delete(template)
+            }
+        }
+        Button {
+            newTemplateName = library.templates.first { $0.matches(style) }?.name ?? ""
+        } label: {
+            Label("Save Current…", systemImage: "plus")
+        }
+        .help("Save this look as a template")
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -333,5 +403,56 @@ private struct Swatch: View {
         .help(label)
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// One saved template: use it, or rename, delete or make it the default for new clips.
+private struct TemplateRow: View {
+    var template: SavedTemplate
+    var selected: Bool
+    var onApply: () -> Void
+    var onRename: () -> Void
+    var onDefault: () -> Void
+    var onDelete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: onApply) {
+                HStack(spacing: 8) {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    Text(template.name).lineLimit(1)
+                    if template.isDefault {
+                        Text("New clips")
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(.quaternary))
+                            .help("New clips start with this template")
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(template.isDefault ? "\(template.name), the template for new clips" : template.name)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .help("Use this template. The clip keeps its format.")
+            Menu {
+                Button(template.isDefault ? "Stop Using for New Clips" : "Use for New Clips", action: onDefault)
+                Button("Rename…", action: onRename)
+                Divider()
+                Button("Delete", role: .destructive, action: onDelete)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Actions for \(template.name)")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.accentColor.opacity(0.12) : Color.clear))
     }
 }

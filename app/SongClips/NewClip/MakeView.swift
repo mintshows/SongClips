@@ -110,7 +110,7 @@ struct MakeView: View {
         StyleView(style: $model.style,
                   content: ClipContent(art: previewArt, artist: model.draft.artist, title: model.draft.title,
                                        ownImage: ownImage?.path == model.style.ownImage?.path ? ownImage?.image : nil),
-                  seconds: model.draft.lengthSeconds)
+                  seconds: model.draft.lengthSeconds, templates: model.templates)
             .task(id: model.song?.artworkURL) {
                 guard let url = model.song?.artworkURL.flatMap(URL.init(string:)),
                       let (data, _) = try? await URLSession.shared.data(from: url) else { return }

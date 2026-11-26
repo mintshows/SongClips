@@ -75,6 +75,33 @@ struct Clip: Codable, Sendable, Identifiable, Equatable, FetchableRecord, Mutabl
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
 
+/// A look saved under a name (issue #22). Applied to a clip, it keeps the format of the clip.
+struct SavedTemplate: Codable, Sendable, Identifiable, Equatable, Hashable, FetchableRecord, MutablePersistableRecord {
+    static let databaseTableName = "template"
+
+    var id: Int64?
+    var name: String
+    /// The ClipStyle JSON. Its format is not used.
+    var style: String
+    /// New clips start with the default template.
+    var isDefault = false
+    var createdAt = Date()
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+
+    var clipStyle: ClipStyle { ClipStyle(json: style) ?? ClipStyle() }
+
+    /// The look of the template with the format of `current`.
+    func applied(to current: ClipStyle) -> ClipStyle {
+        var applied = clipStyle
+        applied.format = current.format
+        return applied
+    }
+
+    /// True when `current` has the look of the template.
+    func matches(_ current: ClipStyle) -> Bool { applied(to: current) == current }
+}
+
 /// A file made from a clip: a video in one format, the cover image, or the links text.
 struct Render: Codable, Sendable, Identifiable, Equatable, FetchableRecord, MutablePersistableRecord {
     enum Kind: String, Codable, Sendable, DatabaseValueConvertible {
