@@ -68,6 +68,21 @@ struct HelperToolsTests {
         #expect(try String(contentsOf: tools.versionFile, encoding: .utf8) == "2027.1.5")
     }
 
+    @Test func theLaunchStepCopiesANewerBundledYTDLP() async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.tool("yt-dlp", in: folders.bundled, says: "bundled")
+        try FileManager.default.createDirectory(at: folders.support, withIntermediateDirectories: true)
+        try folders.tool("yt-dlp", in: folders.support, says: "old")
+        let tools = folders.tools(bundledVersion: "2026.11.23")
+        try "2026.10.26".write(to: tools.versionFile, atomically: true, encoding: .utf8)
+
+        await tools.prepare(update: false)
+
+        #expect(try String(contentsOf: tools.updatableYTDLP, encoding: .utf8).contains("bundled"))
+        #expect(try String(contentsOf: tools.versionFile, encoding: .utf8) == "2026.11.23")
+    }
+
     @Test func withoutBundledToolsTheHomebrewToolsAreUsed() throws {
         let folders = try Folders()
         defer { folders.remove() }

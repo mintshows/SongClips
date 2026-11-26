@@ -111,14 +111,21 @@ struct HelperTools: Sendable {
 
     static let lastCheckKey = "helperToolsLastUpdateCheck"
 
-    /// Updates yt-dlp once a day, in the background. Not in tests: a test run must not use the network.
-    static func updateIfDue(defaults: UserDefaults = .standard, now: Date = .now) {
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
-              isDue(last: defaults.object(forKey: lastCheckKey) as? Date, now: now) else { return }
-        defaults.set(now, forKey: lastCheckKey)
-        Task.detached(priority: .utility) {
-            _ = try? await HelperTools.app.updateYTDLP()
-        }
+    /// At launch: copies the bundled yt-dlp to Application Support when it is newer than the
+    /// copy there, then updates yt-dlp when the last check is a day old. It runs in the
+    /// background. Not in tests: a test run must not change the tools or use the network.
+    static func prepareAtLaunch(defaults: UserDefaults = .standard, now: Date = .now) {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        let update = isDue(last: defaults.object(forKey: lastCheckKey) as? Date, now: now)
+        if update { defaults.set(now, forKey: lastCheckKey) }
+        let tools = HelperTools.app
+        Task.detached(priority: .utility) { await tools.prepare(update: update) }
+    }
+
+    /// Copies a newer bundled yt-dlp, then updates it when `update` is true.
+    func prepare(update: Bool) async {
+        _ = try? ytDLP()
+        if update && canUpdate { _ = try? await updateYTDLP() }
     }
 
     static func isDue(last: Date?, now: Date) -> Bool {

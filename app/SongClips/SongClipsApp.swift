@@ -21,8 +21,9 @@ struct SongClipsApp: App {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             LibraryModel.emptyHoldingFolder()
         }
-        // YouTube changes often, so yt-dlp updates itself once a day (#28).
-        HelperTools.updateIfDue()
+        // YouTube changes often: the newest bundled yt-dlp goes to Application Support now,
+        // and yt-dlp updates itself once a day (#28).
+        HelperTools.prepareAtLaunch()
     }
 
     var body: some Scene {
