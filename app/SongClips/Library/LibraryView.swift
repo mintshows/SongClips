@@ -537,6 +537,7 @@ private struct ClipDetailView: View {
         if style.layout.usesArtSize && style.artSize != .medium { parts.append("Art \(style.artSize.label)") }
         if style.font != .sans { parts.append(style.font.label) }
         if style.progressBar { parts.append("Progress bar, \(style.highlight.label)") }
+        if style.lyrics != .none { parts.append("Lyrics: \(style.lyrics.label)") }
         return parts.joined(separator: " · ")
     }
 

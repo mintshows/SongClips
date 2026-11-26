@@ -78,6 +78,8 @@ struct MakeClipRequest: Sendable {
     var fadeIn: Double
     var fadeOut: Double
     var style: ClipStyle
+    /// The lyric lines of the clip, with times from the start of the clip (issue #26).
+    var lyrics: [TimedLyric] = []
     /// The cached song audio. Without it the engine downloads the part again.
     var audioFile: URL?
     /// The clip folder in the library (clips/<uuid>/).
@@ -187,7 +189,7 @@ extension EngineAPI {
         let art = cover.flatMap { NSImage(contentsOf: $0) }
         // A missing image file of the user gives the album art and the blurred background.
         let content = ClipContent(art: art, artist: request.song.artist, title: request.song.title,
-                                  ownImage: request.style.ownImage?.load())
+                                  ownImage: request.style.ownImage?.load(), lyrics: request.lyrics)
         guard let scene = ClipFrame.scene(content, style: request.style) else {
             throw EngineError(message: "The frame of the video could not be drawn.")
         }
