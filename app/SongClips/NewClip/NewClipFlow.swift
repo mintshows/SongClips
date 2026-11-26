@@ -38,10 +38,9 @@ struct NewClipFlow: View {
                     }
                 case .make(let draft):
                     if let database {
-                        MakeView(draft: draft, database: database) {
+                        // The clip renders in the background, so the flow starts again at Find.
+                        MakeView(draft: draft, database: database) { _ in
                             path.removeAll()
-                        } onShare: { clipId in
-                            path.append(.share(clipId))
                         }
                     }
                 case .share(let clipId):

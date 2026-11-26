@@ -27,6 +27,7 @@ struct ContentView: View {
     @State private var posting: PostingCenter
     @State private var browser: BrowserModel
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.renderQueue) private var renders
 
     init(database: AppDatabase) {
         self.database = database
@@ -74,6 +75,16 @@ struct ContentView: View {
             },
             isImporting: library.isImporting))
         .navigationTitle(AppInfo.name)
+        .toolbar {
+            if let renders, !renders.jobs.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    RenderJobsButton(queue: renders, onShow: showInLibrary)
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .showClipInLibrary)) { note in
+            if let id = note.object as? Int64 { showInLibrary(id) }
+        }
         .tint(.orange)
         .task { await library.observe() }
         .task {
@@ -101,6 +112,10 @@ struct ContentView: View {
             // Test hook: -SCOpenSettings YES opens the Settings window.
             if UserDefaults.standard.bool(forKey: "SCOpenSettings") { openSettings() }
         }
+        .onChange(of: renders?.jobs.count) {
+            // Test hook: -SCLibraryAfterMake YES opens the Library when a clip starts to render.
+            if UserDefaults.standard.bool(forKey: "SCLibraryAfterMake") { selection = .library }
+        }
         .onChange(of: library.summaries.first?.clip.id) { _, id in
             if UserDefaults.standard.bool(forKey: "SCOpenLibrary"), library.selection.isEmpty {
                 library.selectedClipID = id
@@ -108,6 +123,14 @@ struct ContentView: View {
             if let first = library.summaries.first { debugSnapshotDetail(first) }
         }
         #endif
+    }
+
+    /// Opens the Library and selects the clip, for example after a click on a notification.
+    private func showInLibrary(_ id: Int64) {
+        selection = .library
+        library.filter = .all
+        library.searchText = ""
+        library.selectedClipID = id
     }
 }
 

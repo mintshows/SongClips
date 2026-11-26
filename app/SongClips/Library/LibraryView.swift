@@ -20,6 +20,7 @@ struct LibraryView: View {
     @State private var typed = ""
     @State private var typedAt = Date.distantPast
     @Environment(\.appDatabase) private var database
+    @Environment(\.renderQueue) private var queue
 
     private let columns = [GridItem(.adaptive(minimum: 170, maximum: 230), spacing: 18)]
 
@@ -111,9 +112,15 @@ struct LibraryView: View {
         .registersUndo(in: [model])
     }
 
+    /// The jobs that show as cards at the start of the grid: running, waiting and failed.
+    private var renderingJobs: [RenderJob] {
+        guard model.searchText.isEmpty, model.filter == .all || model.filter == .notPosted else { return [] }
+        return (queue?.jobs ?? []).filter { $0.isActive || $0.errorMessage != nil }
+    }
+
     @ViewBuilder
     private var content: some View {
-        if model.summaries.isEmpty {
+        if model.summaries.isEmpty && renderingJobs.isEmpty {
             ContentUnavailableView {
                 Label("No clips yet", systemImage: "square.grid.2x2")
             } description: {
@@ -125,7 +132,7 @@ struct LibraryView: View {
         } else {
             filterBar
             Divider()
-            if model.visible.isEmpty {
+            if model.visible.isEmpty && renderingJobs.isEmpty {
                 ContentUnavailableView("No clips here", systemImage: "line.3.horizontal.decrease.circle",
                                        description: Text("No clip matches “\(model.filter.rawValue)”\(model.searchText.isEmpty ? "" : " and the search")."))
             } else {
@@ -167,6 +174,11 @@ struct LibraryView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 22) {
+                    if let queue {
+                        ForEach(renderingJobs) { job in
+                            RenderingCard(job: job, queue: queue)
+                        }
+                    }
                     ForEach(model.visible, id: \.clip.id) { summary in
                         let id = summary.clip.id ?? -1
                         ClipCard(summary: summary, isSelected: model.selection.contains(id),
@@ -305,8 +317,8 @@ struct LibraryView: View {
                 switch sheet {
                 case .share(let clipId):
                     shareSheet(clipId, database: database)
-                case .makeAgain(let draft, let style, let startsNow):
-                    makeAgainSheet(draft, style: style, startsNow: startsNow, database: database)
+                case .makeAgain(let draft, let style):
+                    makeAgainSheet(draft, style: style, database: database)
                 }
             }
             .frame(minWidth: 940, idealWidth: 1040, minHeight: 640, idealHeight: 720)
@@ -322,31 +334,29 @@ struct LibraryView: View {
             }
     }
 
-    private func makeAgainSheet(_ draft: ClipDraft, style: ClipStyle, startsNow: Bool, database: AppDatabase) -> some View {
-        MakeView(draft: draft, database: database, style: style, startsNow: startsNow,
-                 onShare: { clipId in
-                     model.selectedClipID = clipId
-                     sheet = .share(clipId)
-                 },
-                 onDone: { clipId in
-                     model.selectedClipID = clipId
-                     sheet = nil
-                 })
+    private func makeAgainSheet(_ draft: ClipDraft, style: ClipStyle, database: AppDatabase) -> some View {
+        MakeView(draft: draft, database: database, style: style, isRemake: true) { _ in sheet = nil }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { sheet = nil }
-                        .help("Close the screen. A clip that is not finished is stopped.")
+                    Button("Cancel") { sheet = nil }
                 }
             }
     }
 
-    /// Opens the Make screen for the same part of the song. With a format, the clip starts at
-    /// once in the style of the clip. Without one, the Style screen comes first.
+    /// Makes the same part of the song again. With a format, the clip goes to the render queue at
+    /// once in the style of the clip (issue #69). Without one, the Style screen comes first.
     private func makeAgain(_ summary: ClipSummary, in format: ClipFormat?) {
         guard let draft = ClipDraft(remaking: summary) else { return }
         var style = summary.style
-        if let format { style.format = format }
-        sheet = .makeAgain(draft, style, startsNow: format != nil)
+        guard let format else {
+            sheet = .makeAgain(draft, style)
+            return
+        }
+        style.format = format
+        guard let queue, let database else { return }
+        RenderNotifications.requestPermission()
+        queue.start(draft: draft, style: style, lyrics: MakeModel.lyricLines(for: draft, database: database),
+                    artworkURL: summary.song.artworkURL.flatMap(URL.init(string:)))
     }
 
     private func reveal(_ summaries: [ClipSummary]) {
@@ -361,13 +371,13 @@ struct LibraryView: View {
 /// The sheet of the Library.
 enum LibrarySheet: Identifiable {
     case share(Int64)
-    /// A clip made again: the song part, the style to start with, and true to start at once.
-    case makeAgain(ClipDraft, ClipStyle, startsNow: Bool)
+    /// A clip made again in another style: the song part and the style to start with.
+    case makeAgain(ClipDraft, ClipStyle)
 
     var id: String {
         switch self {
         case .share(let clipId): "share-\(clipId)"
-        case .makeAgain(let draft, let style, let startsNow): "make-\(draft.hashValue)-\(style.hashValue)-\(startsNow)"
+        case .makeAgain(let draft, let style): "make-\(draft.hashValue)-\(style.hashValue)"
         }
     }
 }
@@ -484,6 +494,55 @@ struct ClipCover: View {
             Rectangle().fill(.quaternary)
                 .overlay(Image(systemName: "music.note").font(.largeTitle).foregroundStyle(.tertiary))
         }
+    }
+}
+
+/// A clip that renders now, waits, or failed (issue #69): the artwork with a progress ring.
+private struct RenderingCard: View {
+    var job: RenderJob
+    var queue: RenderQueue
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            AsyncImage(url: job.artworkURL) { image in
+                image.resizable().aspectRatio(contentMode: .fill)
+            } placeholder: {
+                Rectangle().fill(.quaternary)
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .overlay(.black.opacity(0.45))
+            .overlay {
+                if job.errorMessage != nil {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.largeTitle)
+                        .foregroundStyle(.orange)
+                } else {
+                    ProgressRing(progress: job.progress, lineWidth: 5)
+                        .frame(width: 56, height: 56)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(job.title).font(.headline).lineLimit(1)
+                Text(job.artist).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    if job.errorMessage != nil {
+                        Text("Not made").foregroundStyle(.orange)
+                        Button("Try Again") { queue.tryAgain(job) }
+                            .buttonStyle(.link)
+                    } else {
+                        Text(job.state == .waiting ? "Waiting" : "\(job.stateText) · \(Int((job.progress * 100).rounded())) %")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        Button("Cancel") { queue.cancel(job) }
+                            .buttonStyle(.link)
+                    }
+                }
+                .font(.caption)
+            }
+        }
+        .help(job.errorMessage ?? "This clip renders in the background.")
+        .accessibilityElement(children: .combine)
     }
 }
 

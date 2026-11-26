@@ -48,8 +48,8 @@ struct MakeAgainTests {
 
     @Test func eachSheetHasItsOwnID() throws {
         let draft = try #require(ClipDraft(remaking: summary()))
-        let ids = [LibrarySheet.share(9), .share(10), .makeAgain(draft, ClipStyle(), startsNow: false),
-                   .makeAgain(draft, ClipStyle(format: .square), startsNow: true)].map(\.id)
+        let ids = [LibrarySheet.share(9), .share(10), .makeAgain(draft, ClipStyle()),
+                   .makeAgain(draft, ClipStyle(format: .square))].map(\.id)
         #expect(Set(ids).count == ids.count)
     }
 }
