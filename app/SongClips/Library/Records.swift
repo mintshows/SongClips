@@ -102,6 +102,55 @@ struct SavedTemplate: Codable, Sendable, Identifiable, Equatable, Hashable, Fetc
     func matches(_ current: ClipStyle) -> Bool { applied(to: current) == current }
 }
 
+/// The lyrics of a song (issue #24): from LRCLIB, or as the user edited them.
+struct SongLyrics: Codable, Sendable, Identifiable, Equatable, FetchableRecord, MutablePersistableRecord {
+    static let databaseTableName = "lyrics"
+
+    var id: Int64?
+    var songId: Int64
+    /// The track on LRCLIB. Nil when LRCLIB had no lyrics, or after an edit.
+    var lrclibId: Int64?
+    /// The lyrics as LRC text, with a time on each line. Nil when no times are known.
+    var synced: String?
+    /// The lyrics without times.
+    var plain: String?
+    var isInstrumental = false
+    /// True after the user changed the text. The app then keeps the text and does not look it up again.
+    var isEdited = false
+    var updatedAt = Date()
+
+    mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+
+    /// The timed lines. Empty when the lyrics have no times.
+    var lines: [LyricLine] { LRC.parse(synced ?? "") }
+    var isSynced: Bool { !lines.isEmpty }
+    var hasText: Bool { isSynced || !(plain ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// The text to edit: the LRC text when the lyrics have times, else the plain text.
+    var editableText: String { isSynced ? (synced ?? "") : (plain ?? "") }
+
+    /// The lyrics of a track from LRCLIB. Nil `track` records that LRCLIB had none.
+    init(songId: Int64, track: LRCLibClient.Track?, at date: Date = Date()) {
+        self.songId = songId
+        lrclibId = track?.id
+        synced = track?.hasSynced == true ? track?.syncedLyrics : nil
+        plain = track?.hasPlain == true ? track?.plainLyrics : nil
+        isInstrumental = track?.instrumental ?? false
+        updatedAt = date
+    }
+
+    /// Lyrics that the user typed or edited. Text with times on its lines is kept as LRC text.
+    init(songId: Int64, editedText text: String, at date: Date = Date()) {
+        self.songId = songId
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = LRC.parse(text)
+        synced = lines.isEmpty ? nil : text
+        plain = lines.isEmpty ? (text.isEmpty ? nil : text) : lines.plainText
+        isEdited = true
+        updatedAt = date
+    }
+}
+
 /// A file made from a clip: a video in one format, the cover image, or the links text.
 struct Render: Codable, Sendable, Identifiable, Equatable, FetchableRecord, MutablePersistableRecord {
     enum Kind: String, Codable, Sendable, DatabaseValueConvertible {

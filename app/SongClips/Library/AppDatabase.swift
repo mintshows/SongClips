@@ -111,6 +111,20 @@ final class AppDatabase: Sendable {
                 t.column("createdAt", .datetime).notNull()
             }
         }
+        migrator.registerMigration("v5: lyrics") { db in
+            // The lyrics of a song from LRCLIB, or as the user edited them (issue #24).
+            // A row with no text records that LRCLIB had no lyrics, so the app does not ask again.
+            try db.create(table: "lyrics") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.belongsTo("song", onDelete: .cascade).notNull().unique()
+                t.column("lrclibId", .integer)
+                t.column("synced", .text)
+                t.column("plain", .text)
+                t.column("isInstrumental", .boolean).notNull().defaults(to: false)
+                t.column("isEdited", .boolean).notNull().defaults(to: false)
+                t.column("updatedAt", .datetime).notNull()
+            }
+        }
 
         return migrator
     }
@@ -258,7 +272,6 @@ extension AppDatabase {
         }
     }
 
-    /// Deletes the clip, its renders and its post records. The caller deletes the files.
     /// Saves the style under a name. A template with the same name gets the new style.
     @discardableResult
     func saveTemplate(name: String, style: ClipStyle) throws -> SavedTemplate {
@@ -294,8 +307,20 @@ extension AppDatabase {
         }
     }
 
+    /// Deletes the clip, its renders and its post records. The caller deletes the files.
     func deleteClip(id: Int64) throws {
         _ = try writer.write { db in try Clip.deleteOne(db, id: id) }
+    }
+
+    /// Saves the lyrics of the song. The stored lyrics of the song are replaced.
+    @discardableResult
+    func saveLyrics(_ lyrics: SongLyrics) throws -> SongLyrics {
+        try writer.write { db in
+            var lyrics = lyrics
+            lyrics.id = try SongLyrics.filter(Column("songId") == lyrics.songId).fetchOne(db)?.id
+            try lyrics.save(db)
+            return lyrics
+        }
     }
 
     private static func findSong(like song: Song, in db: Database) throws -> Song? {
@@ -358,6 +383,11 @@ extension AppDatabase {
 
     func defaultTemplate() throws -> SavedTemplate? {
         try writer.read { db in try SavedTemplate.filter(Column("isDefault") == true).fetchOne(db) }
+    }
+
+    /// The stored lyrics of the song. Nil when the app did not look for them yet.
+    func lyrics(songId: Int64) throws -> SongLyrics? {
+        try writer.read { db in try SongLyrics.filter(Column("songId") == songId).fetchOne(db) }
     }
 
     func song(id: Int64) throws -> Song? {
