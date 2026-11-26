@@ -84,7 +84,11 @@ extension URLRequest {
 
 extension URL {
     /// The URL with the query items added.
+    /// A "+" in a value is escaped too, because many servers read a plain "+" as a space.
     func with(_ items: [String: String]) -> URL {
-        appending(queryItems: items.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) })
+        let url = appending(queryItems: items.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) })
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return parts.url ?? url
     }
 }
