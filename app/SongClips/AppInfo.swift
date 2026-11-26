@@ -6,6 +6,8 @@ enum AppInfo {
     static let mainWindowID = "main"
     /// The window of one clip from the Library (issue #72).
     static let clipWindowID = "clip"
+    /// The editor window of one new clip (issue #70).
+    static let editorWindowID = "editor"
 
     /// The name people see. It is also the default name of the Photos album.
     static var name: String {

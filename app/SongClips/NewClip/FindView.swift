@@ -1,19 +1,18 @@
 import SwiftUI
 
-/// Screen 1: find the song and pick the audio source.
+/// The search results of the editor window (issue #70): the songs and the audio sources. The
+/// search field is in the toolbar of the window.
 struct FindView: View {
     @Bindable var model: FindModel
     var onNext: (SearchSong, SourceResult) -> Void
+    /// Goes back to the clip in the window, when the window has a clip. Nil hides the button.
+    var onCancel: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
-            searchBar
-                .padding([.horizontal, .top], 20)
-                .padding(.bottom, 12)
             if let message = model.errorMessage {
                 errorBanner(message)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 12)
+                    .padding([.horizontal, .top], 20)
             }
             HStack(alignment: .top, spacing: 0) {
                 songsColumn
@@ -27,30 +26,10 @@ struct FindView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
         }
-        .navigationTitle("New clip")
         .task(id: model.selectedSongID) { await model.loadSources() }
     }
 
     // MARK: Search
-
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField("Search for a song or an artist, or paste a YouTube link", text: $model.query)
-                .textFieldStyle(.plain)
-                .font(.title3)
-                .onSubmit { model.submit() }
-            if model.isSearching {
-                ProgressView().controlSize(.small)
-            }
-            Button("Search") { model.submit() }
-                .disabled(model.query.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-    }
 
     private func errorBanner(_ message: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
@@ -73,7 +52,7 @@ struct FindView: View {
             ColumnHeader(title: "Songs", caption: "From the Apple Music catalog")
             if model.songs.isEmpty {
                 placeholder(model.isSearching ? "Searching…" :
-                            model.hasSearched ? "No songs found" : "Search to see songs",
+                            model.hasSearched ? "No songs found" : "Type a song, an artist or a YouTube link in the search field",
                             systemImage: "music.note")
             } else {
                 List(model.songs, selection: $model.selectedSongID) { song in
@@ -130,12 +109,17 @@ struct FindView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            if let onCancel {
+                Button("Back to the Clip", action: onCancel)
+                    .controlSize(.large)
+                    .keyboardShortcut(.cancelAction)
+            }
             Button {
                 if let song = model.selectedSong, let source = model.selectedSource {
                     onNext(song, source)
                 }
             } label: {
-                Label("Next: choose the clip", systemImage: "arrow.right")
+                Label(onCancel == nil ? "Use This Song" : "Use This Song Instead", systemImage: "arrow.right")
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)

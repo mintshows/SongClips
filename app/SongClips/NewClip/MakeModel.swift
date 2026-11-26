@@ -4,7 +4,8 @@ import Foundation
 /// to the queue of the app (issue #69), so the screen does not wait for the video.
 @Observable @MainActor
 final class MakeModel: UndoRegistering {
-    let draft: ClipDraft
+    /// The part of the song. The editor window (issue #70) changes it while you edit the clip.
+    var draft: ClipDraft
     private let database: AppDatabase
 
     /// The look of the video. A new clip starts with the style of the last clip.
@@ -29,8 +30,9 @@ final class MakeModel: UndoRegistering {
     let templates: TemplateLibrary
     private(set) var song: Song?
     /// The synced lyric lines in the clip, with times from the start of the clip. Empty when the
-    /// song has no synced lyrics in this part.
-    private(set) var lyricLines: [TimedLyric] = []
+    /// song has no synced lyrics in this part. The editor window sets them from the lyrics that
+    /// it shows.
+    var lyricLines: [TimedLyric] = []
 
     /// `style` is the style of a clip that is made again. Nil for a new clip.
     init(draft: ClipDraft, database: AppDatabase, style: ClipStyle? = nil) {

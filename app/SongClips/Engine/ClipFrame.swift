@@ -510,6 +510,8 @@ struct ClipFramePreview: View {
     var playing = false
     /// The length of the clip, for the progress bar.
     var seconds: Double = 15
+    /// The time in the clip from the audio that plays (issue #70). Nil: the preview uses its own clock.
+    var clock: Double? = nil
 
     @State private var start = Date()
     /// With Reduce Motion, the vinyl does not turn in the preview. The video still turns.
@@ -518,11 +520,12 @@ struct ClipFramePreview: View {
     var body: some View {
         let geometry = FrameGeometry(style)
         let scale = height / geometry.height
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { timeline in
-            let time = playing ? timeline.date.timeIntervalSince(start).truncatingRemainder(dividingBy: max(seconds, 1)) : 0
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing || clock != nil)) { timeline in
+            let moving = playing || clock != nil
+            let time = clock ?? (playing ? timeline.date.timeIntervalSince(start).truncatingRemainder(dividingBy: max(seconds, 1)) : 0)
             ClipFrameView(content: content, style: style, turn: reduceMotion ? 0 : time / ClipFrame.secondsPerTurn,
-                          progress: playing ? time / max(seconds, 1) : 0.35,
-                          time: playing ? time : content.lyricsPreviewTime(length: seconds))
+                          progress: moving ? time / max(seconds, 1) : 0.35,
+                          time: moving ? time : content.lyricsPreviewTime(length: seconds))
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: geometry.width * scale, height: height, alignment: .topLeading)
         }

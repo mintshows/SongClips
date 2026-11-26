@@ -10,7 +10,7 @@ enum AppShortcut: CaseIterable {
     case startEarlier, startLater, startEarlierFine, startLaterFine
     case loudestPart, lyricsEarlier, lyricsLater, makeClip
     case postToSites, copyLinksPost, deleteClip, quickLook, openClipWindow
-    case showNewClip, showLibrary, showBrowser
+    case showLibrary, showBrowser
 
     var key: KeyEquivalent {
         switch self {
@@ -30,15 +30,14 @@ enum AppShortcut: CaseIterable {
         case .quickLook: "y"
         // As Open in Finder. ⌘O is kept for a standard Open command.
         case .openClipWindow: .downArrow
-        case .showNewClip: "1"
-        case .showLibrary: "2"
-        case .showBrowser: "3"
+        case .showLibrary: "1"
+        case .showBrowser: "2"
         }
     }
 
     var modifiers: EventModifiers {
         switch self {
-        case .newClip, .makeClip, .deleteClip, .quickLook, .openClipWindow, .showNewClip, .showLibrary, .showBrowser: .command
+        case .newClip, .makeClip, .deleteClip, .quickLook, .openClipWindow, .showLibrary, .showBrowser: .command
         case .newWindow, .editLyrics, .startEarlier, .startLater, .lyricsEarlier, .lyricsLater: [.command, .option]
         case .importOldClips, .showInFinder, .loudestPart, .postToSites, .copyLinksPost: [.command, .shift]
         case .startEarlierFine, .startLaterFine: [.command, .option, .shift]
@@ -52,13 +51,12 @@ enum AppShortcut: CaseIterable {
 
 /// The actions of the main window.
 struct AppActions {
-    var newClip: () -> Void
     var show: (SidebarItem) -> Void
     var importOldClips: () -> Void
     var isImporting: Bool
 }
 
-/// The actions of the Clip screen. They work when the audio is ready.
+/// The actions of the clip in an editor window (issue #70). They work when the audio is ready.
 struct ClipScreenActions {
     var model: ClipModel
     var editLyrics: () -> Void
@@ -67,7 +65,7 @@ struct ClipScreenActions {
     @MainActor var isReady: Bool { model.phase == .ready }
 }
 
-/// The action of the Style screen.
+/// The Make action of an editor window, or of Make Again in the Library.
 struct StyleScreenActions {
     var make: () -> Void
 }
@@ -118,9 +116,9 @@ struct AppCommands: Commands {
         InspectorCommands()
 
         CommandGroup(replacing: .newItem) {
-            Button("New Clip") { app?.newClip() }
+            // Each new clip opens in its own editor window (issue #70).
+            Button("New Clip") { openWindow(id: AppInfo.editorWindowID, value: EditorRequest()) }
                 .keyboardShortcut(.newClip)
-                .disabled(app == nil)
             Button("New Window") { openWindow(id: AppInfo.mainWindowID) }
                 .keyboardShortcut(.newWindow)
             Divider()
@@ -140,8 +138,6 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(before: .sidebar) {
-            Button("Clip in Progress") { app?.show(.newClip) }
-                .keyboardShortcut(.showNewClip)
             Button("Library") { app?.show(.library(.all)) }
                 .keyboardShortcut(.showLibrary)
             Button("Post in Browser") { app?.show(.browser) }

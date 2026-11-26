@@ -15,12 +15,14 @@ struct LyricLinesView: View {
     var onNudge: (Double) -> Void
     var onResetTiming: () -> Void
     var onEdit: () -> Void
+    /// False in the inspector of the editor window (issue #70), which has its own timing controls.
+    var showsHeader = true
 
     private var lines: [TimedLyric] { lyrics.lines.timed(offset: offset, songEnd: songEnd) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            header
+            if showsHeader { header }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.background, in: RoundedRectangle(cornerRadius: 6))
