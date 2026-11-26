@@ -221,6 +221,7 @@ private struct SourceRow: View {
 
 private struct BadgeView: View {
     var badge: SourceResult.Badge
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var color: Color {
         switch badge.kind {
@@ -236,6 +237,8 @@ private struct BadgeView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .foregroundStyle(color)
-            .background(color.opacity(0.15), in: Capsule())
+            .background(color.opacity(contrast == .increased ? 0.25 : 0.15), in: Capsule())
+            // With Increase Contrast, a border shows the shape of the badge.
+            .overlay(Capsule().strokeBorder(contrast == .increased ? color : .clear, lineWidth: 1))
     }
 }

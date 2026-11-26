@@ -57,6 +57,7 @@ struct RenderJobsButton: View {
 struct ProgressRing: View {
     var progress: Double
     var lineWidth: CGFloat = 2.5
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -65,7 +66,7 @@ struct ProgressRing: View {
                 .trim(from: 0, to: max(0.03, progress))
                 .stroke(.tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.3), value: progress)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: progress)
         }
         .padding(lineWidth / 2)
         .accessibilityElement()

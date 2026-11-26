@@ -26,8 +26,9 @@ struct WaveformView: View {
                 Canvas { context, size in draw(in: &context, size: size) }
 
                 RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.orange.opacity(0.08))
-                    .strokeBorder(Color.orange, lineWidth: 2)
+                    // The clip window is a selection, so it has the accent color of the user (#74).
+                    .fill(Color.accentColor.opacity(0.08))
+                    .strokeBorder(Color.accentColor, lineWidth: 2)
                     .frame(width: max(4, x(length)), height: height)
                     .offset(x: x(start))
                     .allowsHitTesting(false)
@@ -81,7 +82,7 @@ struct WaveformView: View {
             let time = (Double(i) + 0.5) / Double(barCount) * waveform.duration
             let inWindow = time >= start && time < start + length
             let played = playhead.map { inWindow && time <= $0 } ?? false
-            let color: Color = played ? .primary : inWindow ? .orange : .secondary.opacity(0.4)
+            let color: Color = played ? .primary : inWindow ? .accentColor : .secondary.opacity(0.4)
             let rect = CGRect(x: CGFloat(i) * barWidth, y: (size.height - barHeight) / 2,
                               width: max(1, barWidth - 1), height: barHeight)
             context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(color))

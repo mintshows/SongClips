@@ -12,6 +12,7 @@ struct StyleView: View {
     var templates: TemplateLibrary?
 
     @State private var playing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var choosingImage = false
     /// The use of the next image file that the user chooses.
     @State private var nextUse: OwnImage.Use = .background
@@ -126,7 +127,7 @@ struct StyleView: View {
                 let height = min(box.size.height, box.size.width / style.format.aspectRatio)
                 ClipFramePreview(content: content, style: style, height: max(height, 80), playing: playing, seconds: seconds)
                     .frame(width: box.size.width, height: box.size.height)
-                    .animation(.default, value: style)
+                    .animation(reduceMotion ? nil : .default, value: style)
             }
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first else { return false }

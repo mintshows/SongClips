@@ -512,13 +512,15 @@ struct ClipFramePreview: View {
     var seconds: Double = 15
 
     @State private var start = Date()
+    /// With Reduce Motion, the vinyl does not turn in the preview. The video still turns.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let geometry = FrameGeometry(style)
         let scale = height / geometry.height
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { timeline in
             let time = playing ? timeline.date.timeIntervalSince(start).truncatingRemainder(dividingBy: max(seconds, 1)) : 0
-            ClipFrameView(content: content, style: style, turn: time / ClipFrame.secondsPerTurn,
+            ClipFrameView(content: content, style: style, turn: reduceMotion ? 0 : time / ClipFrame.secondsPerTurn,
                           progress: playing ? time / max(seconds, 1) : 0.35,
                           time: playing ? time : content.lyricsPreviewTime(length: seconds))
                 .scaleEffect(scale, anchor: .topLeading)
