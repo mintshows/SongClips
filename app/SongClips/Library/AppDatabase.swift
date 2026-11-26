@@ -313,6 +313,14 @@ extension AppDatabase {
         _ = try writer.write { db in try SavedTemplate.deleteOne(db, id: id) }
     }
 
+    /// Replaces all templates with these records and their IDs, for Undo.
+    func replaceTemplates(with templates: [SavedTemplate]) throws {
+        try writer.write { db in
+            _ = try SavedTemplate.deleteAll(db)
+            for var template in templates { try template.insert(db) }
+        }
+    }
+
     /// Makes one template the default for new clips. Nil removes the default.
     func setDefaultTemplate(id: Int64?) throws {
         try writer.write { db in
@@ -324,6 +332,11 @@ extension AppDatabase {
     /// Deletes the clip, its renders and its post records. The caller deletes the files.
     func deleteClip(id: Int64) throws {
         _ = try writer.write { db in try Clip.deleteOne(db, id: id) }
+    }
+
+    /// Removes the stored lyrics of the song, for Undo.
+    func deleteLyrics(songId: Int64) throws {
+        _ = try writer.write { db in try SongLyrics.filter(Column("songId") == songId).deleteAll(db) }
     }
 
     /// Saves the lyrics of the song. The stored lyrics of the song are replaced.

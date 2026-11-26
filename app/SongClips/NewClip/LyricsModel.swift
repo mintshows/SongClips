@@ -4,7 +4,7 @@ import Observation
 /// The lyrics of one song (issue #24). The model reads them from the library. When the library has
 /// none, it looks them up on LRCLIB and keeps the result, also when LRCLIB has no lyrics.
 @Observable @MainActor
-final class LyricsModel {
+final class LyricsModel: UndoRegistering {
     enum Phase: Equatable {
         case idle
         case searching
@@ -20,6 +20,7 @@ final class LyricsModel {
     private(set) var phase: Phase = .idle
     /// The stored lyrics. Nil until the first lookup is done.
     private(set) var lyrics: SongLyrics?
+    @ObservationIgnored weak var undoManager: UndoManager?
 
     init(songId: Int64, database: AppDatabase, client: LRCLibClient = .app()) {
         self.songId = songId
@@ -65,17 +66,24 @@ final class LyricsModel {
             phase = .failed("The library could not read the lyrics: \(error.localizedDescription)")
             return
         }
-        await lookUp(song: song, seconds: seconds)
+        await lookUp(song: song, seconds: seconds, undoable: false)
     }
 
     /// Looks up the lyrics on LRCLIB and replaces the stored lyrics, also lyrics that the user edited.
+    /// Undo puts the earlier lyrics back.
     func lookUp(song: Song, seconds: Double? = nil) async {
+        await lookUp(song: song, seconds: seconds, undoable: true)
+    }
+
+    private func lookUp(song: Song, seconds: Double?, undoable: Bool) async {
         phase = .searching
         do {
             let track = try await client.lookup(artist: song.artist, title: song.title, album: song.album,
                                                 seconds: song.durationSeconds ?? seconds)
+            let old = lyrics
             lyrics = try database.saveLyrics(SongLyrics(songId: songId, track: track))
             phase = .done
+            if undoable { registerUndo("Look Up Lyrics", from: old) }
         } catch is CancellationError {
             phase = .idle
         } catch let error as URLError where error.code == .cancelled {
@@ -89,7 +97,30 @@ final class LyricsModel {
     /// become synced lyrics. Empty text records that the song has no lyrics.
     func save(editedText text: String) {
         do {
+            let old = lyrics
             lyrics = try database.saveLyrics(SongLyrics(songId: songId, editedText: text))
+            phase = .done
+            registerUndo("Edit Lyrics", from: old)
+        } catch {
+            phase = .failed("The library could not save the lyrics: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Undo
+
+    private func registerUndo(_ name: String, from old: SongLyrics?) {
+        undoManager?.registerChange(name, on: self, from: old, to: lyrics) { $0.restore($1) }
+    }
+
+    /// Puts the lyrics back as they were. Nil removes the lyrics of the song.
+    private func restore(_ value: SongLyrics?) {
+        do {
+            if let value {
+                lyrics = try database.saveLyrics(value)
+            } else {
+                try database.deleteLyrics(songId: songId)
+                lyrics = nil
+            }
             phase = .done
         } catch {
             phase = .failed("The library could not save the lyrics: \(error.localizedDescription)")

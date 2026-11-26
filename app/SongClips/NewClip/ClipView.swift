@@ -65,6 +65,7 @@ struct ClipView: View {
             isVisible = false
             model.stop()
         }
+        .registersUndo(in: [model, lyrics])
         .focusedSceneValue(\.clipScreen, isVisible ? ClipScreenActions(
             model: model,
             editLyrics: { if model.song != nil { showsLyrics = true } },
@@ -131,7 +132,9 @@ struct ClipView: View {
             }
 
             WaveformView(waveform: model.waveform, start: model.start, length: model.length,
-                         playhead: model.isPlaying ? model.playhead : nil) { model.setStart($0) }
+                         playhead: model.isPlaying ? model.playhead : nil,
+                         onDrag: { model.drag(to: $0) }, onDragEnd: { model.endDrag() },
+                         onSetStart: { model.setStart($0) })
                 .frame(height: 140)
 
             timeAxis
@@ -158,8 +161,8 @@ struct ClipView: View {
                 }
                 control("Fades") {
                     HStack(spacing: 12) {
-                        Toggle("Fade in", isOn: $model.fadeIn).fixedSize()
-                        Toggle("Fade out", isOn: $model.fadeOut).fixedSize()
+                        Toggle("Fade in", isOn: Binding(get: { model.fadeIn }, set: { model.setFadeIn($0) })).fixedSize()
+                        Toggle("Fade out", isOn: Binding(get: { model.fadeOut }, set: { model.setFadeOut($0) })).fixedSize()
                     }
                 }
                 Spacer(minLength: 0)

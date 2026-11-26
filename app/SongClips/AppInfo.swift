@@ -13,6 +13,13 @@ enum AppInfo {
     /// ~/Library/Application Support/<bundle identifier>/
     /// The folder uses the bundle identifier, not the display name, so a later app rename keeps the library.
     static var supportFolder: URL {
+        #if DEBUG
+        // Test hook: -SCLibraryRoot /path uses a copy of the library, for example for pictures
+        // that delete a clip.
+        if let root = UserDefaults.standard.string(forKey: "SCLibraryRoot") {
+            return URL(filePath: root, directoryHint: .isDirectory)
+        }
+        #endif
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let folder = Bundle.main.bundleIdentifier ?? "io.github.mintshows.SongClips"
         return base.appending(path: folder, directoryHint: .isDirectory)

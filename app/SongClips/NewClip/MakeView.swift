@@ -61,6 +61,7 @@ struct MakeView: View {
         }
         .navigationTitle(onDone == nil ? "Make the clip" : "Make again")
         .onDisappear { model.cancel() }
+        .registersUndo(in: [model])
         .focusedSceneValue(\.styleScreen, canMake ? StyleScreenActions(make: model.make) : nil)
         .task {
             if startsNow, model.phase == .choosing { model.make() }

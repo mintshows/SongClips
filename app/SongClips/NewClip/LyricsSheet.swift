@@ -55,7 +55,8 @@ struct LyricsSheet: View {
 
             HStack {
                 Button {
-                    if isChanged || model.lyrics?.isEdited == true { askToReplace = true } else { lookUp() }
+                    // Undo puts saved lyrics back (issue #67). Text that is not saved yet cannot come back.
+                    if isChanged { askToReplace = true } else { lookUp() }
                 } label: {
                     Label("Look Up Again", systemImage: "arrow.clockwise")
                 }
@@ -78,7 +79,7 @@ struct LyricsSheet: View {
         .confirmationDialog("Replace your text with the lyrics from LRCLIB?", isPresented: $askToReplace) {
             Button("Replace") { lookUp() }
         } message: {
-            Text("Your changes to the lyrics of this song are not kept.")
+            Text("The changes that you did not save are not kept.")
         }
     }
 

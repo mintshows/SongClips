@@ -41,7 +41,7 @@ extension ClipSummary {
 
 /// State of the Library screen. It follows the database, so new clips appear at once.
 @Observable @MainActor
-final class LibraryModel {
+final class LibraryModel: UndoRegistering {
     private(set) var summaries: [ClipSummary] = []
     private(set) var errorMessage: String?
     var filter: LibraryFilter = .all
@@ -51,10 +51,21 @@ final class LibraryModel {
     private let database: AppDatabase
     /// Runs the direct posts. The Share screen uses the same center.
     let posting: PostingCenter
+    /// The folder that the library paths start from. Tests use a temporary folder.
+    private let filesRoot: URL
+    /// Moves a file to the Trash. Tests remove it.
+    private let discard: (URL) -> Void
 
-    init(database: AppDatabase, posting: PostingCenter? = nil) {
+    @ObservationIgnored weak var undoManager: UndoManager?
+    /// The folders of deleted clips that Undo can still put back, in the holding folder.
+    @ObservationIgnored private var heldFolders: Set<URL> = []
+
+    init(database: AppDatabase, posting: PostingCenter? = nil, filesRoot: URL = AppInfo.supportFolder,
+         discard: @escaping (URL) -> Void = { try? FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) {
         self.database = database
         self.posting = posting ?? PostingCenter(database: database, accounts: AppAccounts())
+        self.filesRoot = filesRoot
+        self.discard = discard
     }
 
     var visible: [ClipSummary] {
@@ -83,18 +94,91 @@ final class LibraryModel {
         }
     }
 
-    /// Deletes the clip records and its folder under clips/.
+    // MARK: Delete and undo
+
+    /// The folder for the files of deleted clips, while Undo can put them back (issue #67).
+    static func holdingFolder(in root: URL) -> URL {
+        root.appending(path: "deleted", directoryHint: .isDirectory)
+    }
+
+    /// Moves the files that an earlier run of the app held to the Trash. Undo cannot put them back.
+    static func emptyHoldingFolder(in root: URL = AppInfo.supportFolder) {
+        let folder = holdingFolder(in: root)
+        let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for item in items { try? FileManager.default.trashItem(at: item, resultingItemURL: nil) }
+    }
+
+    /// Deletes the clip records. Its folder goes to the holding folder, so Undo can put it back.
     func delete(_ summary: ClipSummary) {
         guard let id = summary.clip.id else { return }
+        let folder = filesRoot.appending(path: summary.clip.folderPath)
+        let held = Self.holdingFolder(in: filesRoot).appending(path: summary.clip.uuid, directoryHint: .isDirectory)
+        let hasFiles = FileManager.default.fileExists(atPath: folder.path)
         do {
-            try database.deleteClip(id: id)
-            let folder = AppInfo.fileURL(forLibraryPath: summary.clip.folderPath)
-            if FileManager.default.fileExists(atPath: folder.path) {
-                try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
+            if hasFiles {
+                try FileManager.default.createDirectory(at: held.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? FileManager.default.removeItem(at: held)
+                try FileManager.default.moveItem(at: folder, to: held)
+            }
+            do {
+                try database.deleteClip(id: id)
+            } catch {
+                if hasFiles { try? FileManager.default.moveItem(at: held, to: folder) }
+                throw error
             }
         } catch {
             errorMessage = "The clip could not be deleted: \(error.localizedDescription)"
+            return
         }
+        if hasFiles { heldFolders.insert(held) }
+        if selectedClipID == id { selectedClipID = nil }
+        summaries.removeAll { $0.clip.id == id }
+        guard let undoManager else {
+            // No Undo: the files go to the Trash now.
+            if hasFiles { trashHeld(held) }
+            return
+        }
+        undoManager.registerUndo(withTarget: self) { model in
+            model.restore(summary, from: hasFiles ? held : nil)
+        }
+        undoManager.setActionName("Delete Clip")
+        notice = Notice(text: "“\(summary.song.title)” is deleted. Choose Edit › Undo Delete Clip (⌘Z) to get it back.",
+                        systemImage: "trash")
+    }
+
+    /// Puts a deleted clip back: its records with the same IDs, and its files.
+    func restore(_ summary: ClipSummary, from held: URL?) {
+        let folder = filesRoot.appending(path: summary.clip.folderPath)
+        do {
+            if let held {
+                try FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: held, to: folder)
+                heldFolders.remove(held)
+            }
+            _ = try database.insertClip(summary.clip, renders: summary.renders, posts: summary.posts)
+        } catch {
+            errorMessage = "The clip could not be put back: \(error.localizedDescription)"
+            return
+        }
+        if !summaries.contains(where: { $0.clip.id == summary.clip.id }) {
+            summaries.append(summary)
+            summaries.sort { $0.clip.createdAt > $1.clip.createdAt }
+        }
+        selectedClipID = summary.clip.id
+        if notice?.systemImage == "trash" { notice = nil }
+        undoManager?.registerUndo(withTarget: self) { $0.delete(summary) }
+        undoManager?.setActionName("Delete Clip")
+    }
+
+    /// Undo cannot put the deleted clips back any more, so their files go to the Trash.
+    func removeUndoActions() {
+        undoManager?.removeAllActions(withTarget: self)
+        for held in heldFolders { trashHeld(held) }
+    }
+
+    private func trashHeld(_ held: URL) {
+        heldFolders.remove(held)
+        if FileManager.default.fileExists(atPath: held.path) { discard(held) }
     }
 
     func dismissError() { errorMessage = nil }

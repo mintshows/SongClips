@@ -2,10 +2,11 @@ import Foundation
 
 /// The saved templates for the Style screen (issue #22).
 @Observable @MainActor
-final class TemplateLibrary {
+final class TemplateLibrary: UndoRegistering {
     private let database: AppDatabase
     private(set) var templates: [SavedTemplate] = []
     var errorMessage: String?
+    @ObservationIgnored weak var undoManager: UndoManager?
 
     init(database: AppDatabase) {
         self.database = database
@@ -39,7 +40,7 @@ final class TemplateLibrary {
         guard !name.isEmpty else { return }
         // The same name with other capitals is the same template.
         let existing = templates.first { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
-        write {
+        write("Save Template") {
             if let existing, existing.name != name, let id = existing.id { try database.renameTemplate(id: id, to: name) }
             try database.saveTemplate(name: name, style: style)
         }
@@ -52,22 +53,36 @@ final class TemplateLibrary {
             errorMessage = "A template with the name “\(name)” is already saved."
             return
         }
-        write { try database.renameTemplate(id: id, to: name) }
+        write("Rename Template") { try database.renameTemplate(id: id, to: name) }
     }
 
     func delete(_ template: SavedTemplate) {
         guard let id = template.id else { return }
-        write { try database.deleteTemplate(id: id) }
+        write("Delete Template") { try database.deleteTemplate(id: id) }
     }
 
     /// Makes the template the default for new clips, or removes the default.
     func setDefault(_ template: SavedTemplate?) {
-        write { try database.setDefaultTemplate(id: template?.id) }
+        write(template == nil ? "Remove Default Template" : "Set Default Template") {
+            try database.setDefaultTemplate(id: template?.id)
+        }
     }
 
-    private func write(_ body: () throws -> Void) {
+    /// Changes the templates. Undo puts all templates back as they were before the change.
+    private func write(_ name: String, _ body: () throws -> Void) {
+        let before = templates
         do {
             try body()
+        } catch {
+            errorMessage = "The template was not saved: \(error.localizedDescription)"
+        }
+        reload()
+        undoManager?.registerChange(name, on: self, from: before, to: templates) { $0.restore($1) }
+    }
+
+    private func restore(_ list: [SavedTemplate]) {
+        do {
+            try database.replaceTemplates(with: list)
         } catch {
             errorMessage = "The template was not saved: \(error.localizedDescription)"
         }

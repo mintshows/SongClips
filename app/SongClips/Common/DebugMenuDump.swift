@@ -19,6 +19,27 @@ enum DebugMenuDump {
         }
     }
 
+    /// Test hook: `-SCOpenMenu Edit` opens that menu of the menu bar over the window after
+    /// `-SCSnapshotDelay` seconds plus one, so a screen capture shows the item names, for
+    /// example "Undo Delete Clip".
+    @MainActor
+    static func openMenuIfRequested() {
+        guard let title = UserDefaults.standard.string(forKey: "SCOpenMenu") else { return }
+        let delay = UserDefaults.standard.double(forKey: "SCSnapshotDelay")
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds((delay > 0 ? delay : 6) + 1))
+            // The menu items act on the key window, so the app must be active.
+            let window = NSApp.windows.first { $0.isVisible && $0.canBecomeKey }
+            NSApp.activate(ignoringOtherApps: true)
+            window?.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let menu = NSApp.mainMenu?.items.first(where: { $0.title == title })?.submenu,
+                  let view = window?.contentView else { return }
+            let top = view.isFlipped ? 110 : view.bounds.height - 110
+            menu.popUp(positioning: nil, at: NSPoint(x: 230, y: top), in: view)
+        }
+    }
+
     @MainActor
     private static func item(_ item: NSMenuItem) -> [String: Any] {
         if item.isSeparatorItem { return ["separator": true] }

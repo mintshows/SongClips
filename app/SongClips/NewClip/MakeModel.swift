@@ -2,7 +2,7 @@ import Foundation
 
 /// State of the Make screen: runs the engine, follows its steps and saves the clip in the library.
 @Observable @MainActor
-final class MakeModel {
+final class MakeModel: UndoRegistering {
     enum Phase: Equatable {
         case choosing
         case making
@@ -14,7 +14,21 @@ final class MakeModel {
     private let database: AppDatabase
 
     /// The look of the video. A new clip starts with the style of the last clip.
-    var style: ClipStyle
+    var style: ClipStyle {
+        didSet {
+            guard !isRestoringStyle else { return }
+            undoManager?.registerChange(style.changeName(from: oldValue), on: self, from: oldValue, to: style) { model, value in
+                model.isRestoringStyle = true
+                model.style = value
+                model.isRestoringStyle = false
+            }
+        }
+    }
+    @ObservationIgnored private var isRestoringStyle = false
+    /// The undo manager of the window. The templates use it too.
+    @ObservationIgnored weak var undoManager: UndoManager? {
+        didSet { templates.undoManager = undoManager }
+    }
     /// False when the clip is made again from the library: then the style of the next new
     /// clip does not change.
     let remembersStyle: Bool
@@ -53,9 +67,16 @@ final class MakeModel {
 
     var isMaking: Bool { phase == .making }
 
+    func removeUndoActions() {
+        undoManager?.removeAllActions(withTarget: self)
+        templates.removeUndoActions()
+    }
+
     func make() {
         guard !isMaking else { return }
         phase = .making
+        // The Style screen goes away, so Undo cannot change the style of the clip that is made.
+        removeUndoActions()
         if remembersStyle { ClipStyleDefaults.save(style) }
         step = nil
         lastMessage = ""

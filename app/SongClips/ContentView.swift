@@ -97,6 +97,7 @@ struct ContentView: View {
             }
             DebugSnapshot.scheduleIfRequested()
             DebugMenuDump.scheduleIfRequested()
+            DebugMenuDump.openMenuIfRequested()
             // Test hook: -SCOpenSettings YES opens the Settings window.
             if UserDefaults.standard.bool(forKey: "SCOpenSettings") { openSettings() }
         }
