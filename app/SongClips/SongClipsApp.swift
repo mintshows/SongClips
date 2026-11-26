@@ -4,8 +4,12 @@ import SwiftUI
 struct SongClipsApp: App {
     /// The library database. Nil when it cannot open; the window then shows the error.
     private let database: Result<AppDatabase, Error> = Result { try AppDatabase.openShared() }
+    /// The one render queue of the app, for all windows (issue #69).
+    private let renders: RenderQueue?
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        renders = (try? database.get()).map(RenderQueue.app(database:))
         // The files of clips deleted in an earlier run go to the Trash. Undo cannot get them back.
         // Not in tests, because a test run must not change the library of the app.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
@@ -18,7 +22,9 @@ struct SongClipsApp: App {
             Group {
                 switch database {
                 case .success(let db):
-                    ContentView(database: db).environment(\.appDatabase, db)
+                    ContentView(database: db)
+                        .environment(\.appDatabase, db)
+                        .environment(\.renderQueue, renders)
                 case .failure(let error):
                     ContentUnavailableView("The library cannot open", systemImage: "exclamationmark.triangle",
                                            description: Text(error.localizedDescription))

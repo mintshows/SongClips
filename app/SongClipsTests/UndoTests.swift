@@ -213,8 +213,10 @@ struct UndoTests {
         let steps = Steps()
         model.undoManager = steps.manager
         steps.step { model.style.font = .serif }
-        model.make()
-        model.cancel()
+        let engine = FakeRenderEngine()
+        let queue = RenderQueue(runner: engine.run)
+        let job = model.make(in: queue)
+        queue.cancel(job)
         #expect(!steps.manager.canUndo)
     }
 

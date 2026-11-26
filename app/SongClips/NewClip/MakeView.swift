@@ -1,30 +1,24 @@
-import AVKit
 import SwiftUI
 
-/// Screen 3: make the video, then watch it.
+/// Screen 3: choose the look of the video, then make it. Make adds a render job to the queue of
+/// the app and goes back at once (issue #69). The toolbar and the Library show the progress.
 struct MakeView: View {
     @State private var model: MakeModel
     /// The artwork for the preview, from iTunes. The video uses the cover that the engine finds.
     @State private var previewArt: NSImage?
     /// The image file of the user in the style, read one time for each file.
     @State private var ownImage: (path: String, image: NSImage?)?
-    /// Goes back to Find for the next clip.
-    var onNewClip: () -> Void
-    /// Opens the Share screen for the made clip.
-    var onShare: (Int64) -> Void
-    /// Set when the Library makes a clip again: the Done button gives the new clip.
-    var onDone: ((Int64) -> Void)?
-    /// Starts the clip when the screen opens, without the Style phase.
-    var startsNow = false
+    @Environment(\.renderQueue) private var queue
+    /// Called when the clip is in the render queue. The screen then goes away.
+    var onQueued: (RenderJob) -> Void
+    /// True when the Library makes a clip again.
+    var isRemake = false
 
-    init(draft: ClipDraft, database: AppDatabase, style: ClipStyle? = nil, startsNow: Bool = false,
-         onNewClip: @escaping () -> Void = {}, onShare: @escaping (Int64) -> Void = { _ in },
-         onDone: ((Int64) -> Void)? = nil) {
+    init(draft: ClipDraft, database: AppDatabase, style: ClipStyle? = nil, isRemake: Bool = false,
+         onQueued: @escaping (RenderJob) -> Void = { _ in }) {
         _model = State(initialValue: MakeModel(draft: draft, database: database, style: style))
-        self.startsNow = startsNow
-        self.onNewClip = onNewClip
-        self.onShare = onShare
-        self.onDone = onDone
+        self.isRemake = isRemake
+        self.onQueued = onQueued
     }
 
     var body: some View {
@@ -32,54 +26,27 @@ struct MakeView: View {
             header
                 .padding(20)
             Divider()
-            Group {
-                switch model.phase {
-                case .choosing:
-                    choosing
-                case .making:
-                    making
-                case .done(let summary):
-                    DoneView(summary: summary, photosMessage: model.photosMessage,
-                             isSavingToPhotos: model.isSavingToPhotos) {
-                        Task { await model.saveToPhotos(summary) }
-                    }
-                case .failed(let message):
-                    ContentUnavailableView {
-                        Label("The clip was not made", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(message).textSelection(.enabled)
-                    } actions: {
-                        Button("Try again") { model.tryAgain() }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            choosing
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             footer
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
         }
-        .navigationTitle(onDone == nil ? "Make the clip" : "Make again")
-        .onDisappear { model.cancel() }
+        .navigationTitle(isRemake ? "Make again" : "Make the clip")
         .registersUndo(in: [model])
-        .focusedSceneValue(\.styleScreen, canMake ? StyleScreenActions(make: model.make) : nil)
-        .task {
-            if startsNow, model.phase == .choosing { model.make() }
-        }
+        .focusedSceneValue(\.styleScreen, queue == nil ? nil : StyleScreenActions(make: make))
         #if DEBUG
         .task {
             // Test hook: -SCAutoMake YES starts the clip when the screen opens.
-            if UserDefaults.standard.bool(forKey: "SCAutoMake"), model.phase == .choosing { model.make() }
+            if UserDefaults.standard.bool(forKey: "SCAutoMake") { make() }
         }
         #endif
     }
 
-    /// True when the Make button shows: before the clip is made, or after it failed.
-    private var canMake: Bool {
-        switch model.phase {
-        case .choosing, .failed: true
-        case .making, .done: false
-        }
+    private func make() {
+        guard let queue else { return }
+        onQueued(model.make(in: queue))
     }
 
     // MARK: Header
@@ -133,180 +100,23 @@ struct MakeView: View {
             }
     }
 
-    private var making: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ProgressView(value: model.step?.fraction ?? 0)
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(MakeStep.allCases.filter { $0 != .done }, id: \.self) { step in
-                    StepRow(step: step, current: model.step)
-                }
-            }
-            Text(model.lastMessage.isEmpty ? "Starting the engine…" : model.lastMessage)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .textSelection(.enabled)
-        }
-        .frame(width: 380)
-    }
-
     // MARK: Footer
 
     private var footer: some View {
         HStack {
-            switch model.phase {
-            case .choosing, .failed:
-                Spacer()
-                Button {
-                    model.make()
-                } label: {
-                    Label("Make the clip", systemImage: "film")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(model.isMaking)
-            case .making:
-                Spacer()
-                Button("Cancel", role: .cancel) { model.cancel() }
-                    .controlSize(.large)
-                    .keyboardShortcut(.cancelAction)
-            case .done(let summary):
-                HStack(spacing: 8) {
-                    ClipShareButtons(summary: summary)
-                }
-                .fixedSize()
-                Spacer()
-                if let onDone, let clipId = summary.clip.id {
-                    Button("Done") { onDone(clipId) }
-                        .controlSize(.large)
-                        .help("Close and select the new clip in the library")
-                } else {
-                    Button {
-                        onNewClip()
-                    } label: {
-                        Label("Make another clip", systemImage: "plus")
-                    }
-                    .controlSize(.large)
-                    .keyboardShortcut("n", modifiers: .command)
-                }
-                if let clipId = summary.clip.id {
-                    Button {
-                        onShare(clipId)
-                    } label: {
-                        Label("Post to Sites", systemImage: "paperplane")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .help("Write the caption and post the clip to Bluesky, Mastodon, X and other sites")
-                }
-            }
-        }
-    }
-}
-
-/// One engine step with its state: waiting, running or complete.
-private struct StepRow: View {
-    var step: MakeStep
-    var current: MakeStep?
-
-    private var order: Int { MakeStep.allCases.firstIndex(of: step)! }
-    private var currentOrder: Int { current.flatMap { MakeStep.allCases.firstIndex(of: $0) } ?? -1 }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: step.symbol)
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(order == currentOrder ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                .symbolEffect(.pulse, isActive: order == currentOrder)
-                .frame(width: 22)
-            Text(step.label)
-                .foregroundStyle(order > currentOrder ? .secondary : .primary)
+            Text("The clip renders in the background. You can start the next clip at once.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
             Spacer()
-            Group {
-                if order < currentOrder {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                } else if order == currentOrder {
-                    ProgressView().controlSize(.small)
-                }
+            Button {
+                make()
+            } label: {
+                Label("Make the clip", systemImage: "film")
             }
-            .frame(width: 18)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(queue == nil)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(order < currentOrder ? "Complete" : order == currentOrder ? "Running" : "Waiting")
-    }
-}
-
-/// The finished clip: the video player and the links text.
-private struct DoneView: View {
-    var summary: ClipSummary
-    var photosMessage: String?
-    var isSavingToPhotos: Bool
-    var onSaveToPhotos: () -> Void
-    @State private var player: AVPlayer?
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 24) {
-            PlayerView(player: player)
-                .aspectRatio(aspectRatio, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            VStack(alignment: .leading, spacing: 12) {
-                Label("Saved in the library", systemImage: "checkmark.circle.fill")
-                    .font(.headline)
-                    .foregroundStyle(.green)
-                if let video = summary.render(.video) {
-                    Text(details(video))
-                        .foregroundStyle(.secondary)
-                }
-                if isSavingToPhotos {
-                    Label("Adding to Photos…", systemImage: "photo.on.rectangle.angled")
-                        .foregroundStyle(.secondary)
-                } else if let photosMessage {
-                    Label(photosMessage, systemImage: "photo.on.rectangle.angled")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Button(action: onSaveToPhotos) {
-                        Label("Save to Photos", systemImage: "photo.on.rectangle.angled")
-                    }
-                }
-                if summary.clip.caption?.isEmpty == false || !summary.clipLinks.urls.isEmpty {
-                    GroupBox("Links post") {
-                        LinksPostEditor(summary: summary)
-                            .padding(4)
-                    }
-                } else {
-                    Text("The streaming links were not found for this song.")
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .frame(width: 300)
-        }
-        .padding(20)
-        .onAppear {
-            if player == nil, let video = summary.render(.video) {
-                player = AVPlayer(url: AppInfo.fileURL(forLibraryPath: video.path))
-            }
-        }
-        .onDisappear { player?.pause() }
-    }
-
-    private var aspectRatio: CGFloat {
-        guard let video = summary.render(.video), let w = video.width, let h = video.height, h > 0 else { return 9 / 16 }
-        return CGFloat(w) / CGFloat(h)
-    }
-
-    private func details(_ video: Render) -> String {
-        var parts = [String]()
-        if let format = video.format { parts.append(format) }
-        parts.append("\(Int(summary.clip.lengthSeconds.rounded())) s")
-        if let bytes = video.bytes {
-            parts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
-        }
-        return parts.joined(separator: " · ")
     }
 }
