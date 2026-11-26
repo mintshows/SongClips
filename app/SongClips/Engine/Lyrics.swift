@@ -63,3 +63,33 @@ enum LRC {
 extension Array where Element == LyricLine {
     var plainText: String { map(\.text).joined(separator: "\n") }
 }
+
+/// A lyric line with text, as the song plays it: from `start` to `end`, in seconds (issue #25).
+struct TimedLyric: Identifiable, Equatable, Sendable {
+    /// The place of the line in the lyrics.
+    var id: Int
+    var start: Double
+    var end: Double
+    var text: String
+
+    /// True when a part of the line plays between `from` and `to`.
+    func overlaps(_ from: Double, _ to: Double) -> Bool { start < to && end > from }
+
+    /// The longest time that a line shows when no line comes after it.
+    static let lastLineSeconds = 6.0
+}
+
+extension Array where Element == LyricLine {
+    /// The lines with text, moved by `offset` seconds. A line ends where the next line starts,
+    /// also an empty line. The last line ends `TimedLyric.lastLineSeconds` later, or at `songEnd`.
+    func timed(offset: Double = 0, songEnd: Double? = nil) -> [TimedLyric] {
+        var result: [TimedLyric] = []
+        for (index, line) in enumerated() where !line.text.isEmpty {
+            let start = Swift.max(0, line.time + offset)
+            var end = index + 1 < count ? self[index + 1].time + offset : start + TimedLyric.lastLineSeconds
+            if let songEnd, songEnd > start { end = Swift.min(end, songEnd) }
+            result.append(TimedLyric(id: index, start: start, end: Swift.max(end, start), text: line.text))
+        }
+        return result
+    }
+}

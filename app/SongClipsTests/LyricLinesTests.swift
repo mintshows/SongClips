@@ -1,0 +1,73 @@
+import Foundation
+import Testing
+@testable import SongClips
+
+/// The lyric lines on the Clip screen and the lyrics timing (issue #25).
+@Suite("Lyric lines")
+struct LyricLinesTests {
+    private let lines = [
+        LyricLine(time: 10, text: "One"),
+        LyricLine(time: 14, text: "Two"),
+        LyricLine(time: 18, text: ""),
+        LyricLine(time: 30, text: "Three"),
+    ]
+
+    @Test func eachLineEndsWhereTheNextLineStarts() {
+        let timed = lines.timed()
+        #expect(timed.map(\.id) == [0, 1, 3], "Empty lines are not shown")
+        #expect(timed.map(\.start) == [10, 14, 30])
+        #expect(timed.map(\.end) == [14, 18, 30 + TimedLyric.lastLineSeconds], "An empty line ends the line before it")
+        #expect(lines.timed(songEnd: 32).last?.end == 32)
+    }
+
+    @Test func theTimingMovesAllLines() {
+        let later = lines.timed(offset: 1.5)
+        #expect(later.map(\.start) == [11.5, 15.5, 31.5])
+        #expect(later[1].end == 19.5)
+        let earlier = lines.timed(offset: -12)
+        #expect(earlier[0].start == 0, "A line never starts before the song")
+    }
+
+    @Test func aLineIsInTheClipWhenAPartOfItPlays() {
+        let line = TimedLyric(id: 0, start: 10, end: 14, text: "One")
+        #expect(line.overlaps(12, 40))
+        #expect(line.overlaps(0, 11))
+        #expect(!line.overlaps(14, 40))
+        #expect(!line.overlaps(0, 10))
+    }
+
+    @Test func theTimingLabelSaysTheDirection() {
+        #expect(LyricLinesView.offsetLabel(0) == "On time")
+        #expect(LyricLinesView.offsetLabel(1) == "1.0 s later")
+        #expect(LyricLinesView.offsetLabel(-0.5) == "0.5 s earlier")
+    }
+
+    private func source(in database: AppDatabase) throws -> (Song, Source) {
+        let song = try database.saveSong(Song(artist: "Artist", title: "Song", durationSeconds: 200))
+        let source = try database.saveSource(Source(songId: song.id!, youtubeId: "abc", url: "https://youtu.be/abc", title: "Video"))
+        return (song, source)
+    }
+
+    @Test func theTimingIsKeptForTheSource() throws {
+        let database = try AppDatabase.inMemory()
+        let (song, source) = try source(in: database)
+        try database.setLyricsOffset(sourceId: source.id!, seconds: 1.5)
+        // The Find screen saves the source again when the user picks it again.
+        try database.saveSource(Source(songId: song.id!, youtubeId: "abc", url: "https://youtu.be/abc", title: "Video"))
+        #expect(try database.source(id: source.id!)?.lyricsOffset == 1.5)
+    }
+
+    @Test @MainActor func theClipModelSavesTheTiming() throws {
+        let database = try AppDatabase.inMemory()
+        let (song, source) = try source(in: database)
+        let model = ClipModel(target: ClipTarget(songId: song.id!, sourceId: source.id!, title: "Song", artist: "Artist"),
+                              database: database)
+        model.nudgeLyrics(by: ClipModel.lyricsStep)
+        model.nudgeLyrics(by: ClipModel.lyricsStep)
+        model.nudgeLyrics(by: -0.2)
+        #expect(model.lyricsOffset == 0.8)
+        #expect(try database.source(id: source.id!)?.lyricsOffset == 0.8)
+        model.setLyricsOffset(0)
+        #expect(try database.source(id: source.id!)?.lyricsOffset == 0)
+    }
+}

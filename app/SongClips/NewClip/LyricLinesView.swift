@@ -1,0 +1,166 @@
+import SwiftUI
+
+/// The lyric lines on the Clip screen (issue #25). A click on a line starts the clip there. The
+/// lines inside the clip are highlighted, and the line that plays now is bold.
+struct LyricLinesView: View {
+    var lyrics: LyricsModel
+    /// The seconds to add to the lyric times for this source.
+    var offset: Double
+    var start: Double
+    var end: Double
+    var songEnd: Double
+    /// The play position, while the clip plays.
+    var playhead: Double?
+    var onSelect: (TimedLyric) -> Void
+    var onNudge: (Double) -> Void
+    var onResetTiming: () -> Void
+    var onEdit: () -> Void
+
+    private var lines: [TimedLyric] { lyrics.lines.timed(offset: offset, songEnd: songEnd) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.background, in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.separator))
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("Lyrics").font(.headline)
+            if lyrics.lyrics?.isSynced == true {
+                Text("Click a line to start the clip there").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if lyrics.lyrics?.isSynced == true { timing }
+            Button("Edit Lyrics…", action: onEdit)
+                .fixedSize()
+                .disabled(lyrics.phase == .searching || lyrics.phase == .idle)
+        }
+    }
+
+    /// Moves the lyrics when the intro of the video is longer or shorter than on the album.
+    private var timing: some View {
+        HStack(spacing: 6) {
+            Text("Lyrics timing").foregroundStyle(.secondary).fixedSize()
+            Button("−0.5 s") { onNudge(-ClipModel.lyricsStep) }
+                .fixedSize()
+                .accessibilityLabel("Lyrics 0.5 seconds earlier")
+            Text(Self.offsetLabel(offset))
+                .monospacedDigit()
+                .frame(minWidth: 92)
+                .accessibilityLabel("Lyrics timing")
+                .accessibilityValue(Self.offsetLabel(offset))
+            Button("+0.5 s") { onNudge(ClipModel.lyricsStep) }
+                .fixedSize()
+                .accessibilityLabel("Lyrics 0.5 seconds later")
+            if offset != 0 {
+                Button("Reset", action: onResetTiming).fixedSize()
+            }
+        }
+        .help("Moves all lyric lines, when this video has a longer or shorter intro than the album version. The app keeps the timing for this video.")
+    }
+
+    /// 0 -> "On time", 1 -> "1.0 s later", -0.5 -> "0.5 s earlier"
+    static func offsetLabel(_ offset: Double) -> String {
+        if abs(offset) < 0.05 { return "On time" }
+        return String(format: "%.1f s %@", abs(offset), offset > 0 ? "later" : "earlier")
+    }
+
+    // MARK: Lines
+
+    @ViewBuilder
+    private var content: some View {
+        if lyrics.phase == .searching || lyrics.phase == .idle {
+            ProgressView("Looking for lyrics…")
+        } else if let message = lyrics.errorMessage {
+            note(message, systemImage: "exclamationmark.triangle")
+        } else if let stored = lyrics.lyrics, stored.isSynced {
+            lineList
+        } else if let stored = lyrics.lyrics, stored.hasText {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("These lyrics have no times. Add a time to each line in Edit Lyrics to use them in the clip.",
+                          systemImage: "info.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Text(stored.plain ?? "").textSelection(.enabled)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else if lyrics.lyrics?.isInstrumental == true {
+            note("LRCLIB lists this song as instrumental.", systemImage: "music.note")
+        } else {
+            note("LRCLIB has no lyrics for this song. You can type or paste them in Edit Lyrics.", systemImage: "text.badge.xmark")
+        }
+    }
+
+    private func note(_ text: String, systemImage: String) -> some View {
+        Label(text, systemImage: systemImage)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding()
+    }
+
+    private var lineList: some View {
+        let lines = self.lines
+        let firstInside = lines.first { $0.overlaps(start, end) }?.id
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(lines) { line in
+                        row(line)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .onAppear {
+                // After the first layout, so the lazy list knows the place of the line.
+                guard let firstInside else { return }
+                DispatchQueue.main.async { proxy.scrollTo(firstInside, anchor: .top) }
+            }
+            .onChange(of: firstInside) { _, id in
+                guard let id else { return }
+                withAnimation { proxy.scrollTo(id, anchor: .top) }
+            }
+        }
+    }
+
+    private func row(_ line: TimedLyric) -> some View {
+        let inside = line.overlaps(start, end)
+        let playing = playhead.map { $0 >= line.start && $0 < line.end } ?? false
+        return Button {
+            onSelect(line)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(formatTenths(line.start))
+                    .font(.callout)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 60, alignment: .trailing)
+                Text(line.text)
+                    .fontWeight(playing ? .bold : .regular)
+                    .foregroundStyle(inside ? .primary : .secondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 4)
+            .padding(.horizontal, 8)
+            .background(inside ? Color.accentColor.opacity(playing ? 0.28 : 0.14) : .clear,
+                        in: RoundedRectangle(cornerRadius: 4))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 4)
+        .id(line.id)
+        .help("Starts the clip at this line")
+        .accessibilityLabel("\(formatTenths(line.start)), \(line.text)")
+        .accessibilityValue(inside ? "In the clip" : "")
+        .accessibilityHint("Starts the clip at this line")
+    }
+}
