@@ -34,7 +34,7 @@ struct LibraryView: View {
             }
             content
         }
-        .navigationTitle("Library")
+        .navigationTitle(model.filter == .all ? "Library" : model.filter.title)
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search the library")
         .toolbar {
             ToolbarItem {
@@ -114,8 +114,8 @@ struct LibraryView: View {
 
     /// The jobs that show as cards at the start of the grid: running, waiting and failed.
     private var renderingJobs: [RenderJob] {
-        guard model.searchText.isEmpty, model.filter == .all || model.filter == .notPosted else { return [] }
-        return (queue?.jobs ?? []).filter { $0.isActive || $0.errorMessage != nil }
+        guard model.searchText.isEmpty else { return [] }
+        return (queue?.jobs ?? []).filter { ($0.isActive || $0.errorMessage != nil) && model.filter.includes($0) }
     }
 
     @ViewBuilder
@@ -130,38 +130,13 @@ struct LibraryView: View {
                     .buttonStyle(.borderedProminent)
             }
         } else {
-            filterBar
-            Divider()
             if model.visible.isEmpty && renderingJobs.isEmpty {
                 ContentUnavailableView("No clips here", systemImage: "line.3.horizontal.decrease.circle",
-                                       description: Text("No clip matches “\(model.filter.rawValue)”\(model.searchText.isEmpty ? "" : " and the search")."))
+                                       description: Text("No clip is in “\(model.filter.title)”\(model.searchText.isEmpty ? "" : " and the search")."))
             } else {
                 grid
             }
         }
-    }
-
-    private var filterBar: some View {
-        HStack {
-            // The segmented filters need about 530 points. In a narrow window they become a menu,
-            // so the grid never pushes the sidebar or the detail panel out of the window.
-            ViewThatFits(in: .horizontal) {
-                filterPicker.pickerStyle(.segmented).fixedSize()
-                filterPicker.pickerStyle(.menu).fixedSize()
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-    }
-
-    private var filterPicker: some View {
-        Picker("Show", selection: $model.filter) {
-            ForEach(LibraryFilter.allCases) { filter in
-                Text("\(filter.rawValue) \(model.count(for: filter))").tag(filter)
-            }
-        }
-        .labelsHidden()
     }
 
     /// The number of columns of the grid, for the up and down arrow keys. It follows the rule
