@@ -10,6 +10,31 @@ enum SidebarItem: Hashable {
     case browser
 }
 
+extension SidebarItem {
+    /// A text for `@SceneStorage`, for example "library:format:9:16".
+    var storageKey: String {
+        switch self {
+        case .newClip: "newClip"
+        case .browser: "browser"
+        case .library(let filter):
+            switch filter {
+            case .all: "library:all"
+            case .notPosted: "library:notPosted"
+            case .posted: "library:posted"
+            case .needsAttention: "library:needsAttention"
+            case .format(let format): "library:format:\(format.rawValue)"
+            }
+        }
+    }
+
+    init?(storageKey: String) {
+        let all: [SidebarItem] = [.newClip, .browser]
+            + (LibraryFilter.postStates + LibraryFilter.formats).map(SidebarItem.library)
+        guard let item = all.first(where: { $0.storageKey == storageKey }) else { return nil }
+        self = item
+    }
+}
+
 struct ContentView: View {
     var database: AppDatabase
 
@@ -21,11 +46,17 @@ struct ContentView: View {
     @State private var posting: PostingCenter
     @State private var browser: BrowserModel
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.renderQueue) private var renders
 
-    init(database: AppDatabase) {
+    // The state that comes back when the app opens again (issue #72).
+    @SceneStorage("sidebar") private var storedSidebar = ""
+    @SceneStorage("selectedClip") private var storedClip = 0
+    @SceneStorage("librarySearch") private var storedSearch = ""
+    @State private var didRestore = false
+
+    init(database: AppDatabase, posting: PostingCenter) {
         self.database = database
-        let posting = PostingCenter(database: database, accounts: AppAccounts())
         _posting = State(initialValue: posting)
         _library = State(initialValue: LibraryModel(database: database, posting: posting))
         _browser = State(initialValue: BrowserModel(database: database))
@@ -97,7 +128,14 @@ struct ContentView: View {
         }
         .onChange(of: selection) { _, item in
             if case .library(let filter) = item { library.filter = filter }
+            storedSidebar = item?.storageKey ?? ""
         }
+        .onChange(of: library.searchText) { _, text in storedSearch = text }
+        .onChange(of: library.selectedClipID) { _, id in
+            if didRestore { storedClip = Int(id ?? 0) }
+        }
+        .onChange(of: library.summaries.isEmpty) { restoreSelectedClip() }
+        .onAppear(perform: restore)
         .onReceive(NotificationCenter.default.publisher(for: .showClipInLibrary)) { note in
             if let id = note.object as? Int64 { showInLibrary(id) }
         }
@@ -140,9 +178,30 @@ struct ContentView: View {
             if UserDefaults.standard.bool(forKey: "SCOpenLibrary"), library.selection.isEmpty {
                 library.selectedClipID = id
             }
+            // Test hook: -SCOpenClipWindow YES opens the newest clip in its own window.
+            if UserDefaults.standard.bool(forKey: "SCOpenClipWindow"), let id {
+                openWindow(id: AppInfo.clipWindowID, value: id)
+            }
             if let first = library.summaries.first { debugSnapshotDetail(first) }
         }
         #endif
+    }
+
+    /// Puts back the sidebar place and the search of the last run.
+    private func restore() {
+        if let item = SidebarItem(storageKey: storedSidebar) { selection = item }
+        if !storedSearch.isEmpty { library.searchText = storedSearch }
+        restoreSelectedClip()
+    }
+
+    /// Selects the clip of the last run when the clips are loaded.
+    private func restoreSelectedClip() {
+        guard !didRestore, !library.summaries.isEmpty else { return }
+        didRestore = true
+        let id = Int64(storedClip)
+        if id != 0, library.summaries.contains(where: { $0.clip.id == id }) {
+            library.selectedClipID = id
+        }
     }
 
     /// Starts a new clip at the Find step.
@@ -187,6 +246,6 @@ struct ContentView: View {
 
 #Preview {
     if let database = try? AppDatabase.inMemory() {
-        ContentView(database: database)
+        ContentView(database: database, posting: PostingCenter(database: database, accounts: AppAccounts()))
     }
 }

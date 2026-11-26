@@ -9,7 +9,7 @@ enum AppShortcut: CaseIterable {
     case editLyrics
     case startEarlier, startLater, startEarlierFine, startLaterFine
     case loudestPart, lyricsEarlier, lyricsLater, makeClip
-    case postToSites, copyLinksPost, deleteClip, quickLook
+    case postToSites, copyLinksPost, deleteClip, quickLook, openClipWindow
     case showNewClip, showLibrary, showBrowser
 
     var key: KeyEquivalent {
@@ -28,6 +28,8 @@ enum AppShortcut: CaseIterable {
         case .copyLinksPost: "c"
         case .deleteClip: .delete
         case .quickLook: "y"
+        // As Open in Finder. ⌘O is kept for a standard Open command.
+        case .openClipWindow: .downArrow
         case .showNewClip: "1"
         case .showLibrary: "2"
         case .showBrowser: "3"
@@ -36,7 +38,7 @@ enum AppShortcut: CaseIterable {
 
     var modifiers: EventModifiers {
         switch self {
-        case .newClip, .makeClip, .deleteClip, .quickLook, .showNewClip, .showLibrary, .showBrowser: .command
+        case .newClip, .makeClip, .deleteClip, .quickLook, .openClipWindow, .showNewClip, .showLibrary, .showBrowser: .command
         case .newWindow, .editLyrics, .startEarlier, .startLater, .lyricsEarlier, .lyricsLater: [.command, .option]
         case .importOldClips, .showInFinder, .loudestPart, .postToSites, .copyLinksPost: [.command, .shift]
         case .startEarlierFine, .startLaterFine: [.command, .option, .shift]
@@ -79,6 +81,8 @@ struct LibraryActions {
     var saveToPhotos: () -> Void
     var showInFinder: () -> Void
     var open: () -> Void
+    /// Opens each selected clip in its own window.
+    var openWindows: () -> Void
     var quickLook: () -> Void
     var delete: () -> Void
 
@@ -209,6 +213,11 @@ struct AppCommands: Commands {
 
     @ViewBuilder
     private var libraryMenu: some View {
+        Button(library.map { $0.summaries.count > 1 ? "Open \($0.summaries.count) Clips in New Windows" : "Open in New Window" } ?? "Open in New Window") {
+            library?.openWindows()
+        }
+        .keyboardShortcut(.openClipWindow)
+        .disabled(library == nil)
         Button(library.map { $0.summaries.count > 1 ? "Open \($0.summaries.count) Videos" : "Open Video" } ?? "Open Video") {
             library?.open()
         }
