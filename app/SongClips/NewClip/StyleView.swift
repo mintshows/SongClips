@@ -10,6 +10,10 @@ struct StyleView: View {
     var seconds: Double
     /// The saved templates. Nil hides them.
     var templates: TemplateLibrary?
+    /// False in the inspector of the editor window (issue #70): the window shows the preview.
+    var showsPreview = true
+    /// False in the Look tab of the editor window: the Lyrics tab has the lyric style.
+    var showsLyricStyle = true
 
     @State private var playing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,17 +27,26 @@ struct StyleView: View {
     @State private var renameText = ""
 
     var body: some View {
-        HStack(alignment: .top, spacing: 24) {
-            previewColumn
-                .frame(minWidth: 220, maxWidth: .infinity, maxHeight: .infinity)
-            ScrollView {
-                controls
-                    .padding(.trailing, 4)
+        Group {
+            if showsPreview {
+                HStack(alignment: .top, spacing: 24) {
+                    previewColumn
+                        .frame(minWidth: 220, maxWidth: .infinity, maxHeight: .infinity)
+                    ScrollView {
+                        controls
+                            .padding(.trailing, 4)
+                    }
+                    .frame(width: 400)
+                    .scrollIndicators(.automatic)
+                }
+                .padding(20)
+            } else {
+                ScrollView {
+                    controls
+                        .padding(16)
+                }
             }
-            .frame(width: 400)
-            .scrollIndicators(.automatic)
         }
-        .padding(20)
         .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
             switch result {
             case .success(let url): useImage(url, as: nextUse)
@@ -170,22 +183,9 @@ struct StyleView: View {
                 }
             }
 
-            section("Lyrics") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                    ForEach(ClipStyle.LyricStyle.allCases) { choice in
-                        LyricStyleChip(choice: choice, selected: style.lyrics == choice) { style.lyrics = choice }
-                    }
-                }
-                if style.lyrics != .none && content.lyrics.isEmpty {
-                    Label("This part of the song has no synced lyrics. Use Edit Lyrics on the Clip screen to add them.",
-                          systemImage: "info.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if style.lyrics != .none {
-                    Text("Word times are estimates from the line times.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            if showsLyricStyle {
+                section("Lyrics") {
+                    LyricStylePicker(style: $style, hasLyrics: !content.lyrics.isEmpty)
                 }
             }
 
@@ -323,6 +323,34 @@ struct StyleView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline)
             content()
+        }
+    }
+}
+
+/// The lyric styles as buttons, with a note on the lyrics of this part of the song.
+struct LyricStylePicker: View {
+    @Binding var style: ClipStyle
+    /// True when this part of the song has synced lyrics.
+    var hasLyrics: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(ClipStyle.LyricStyle.allCases) { choice in
+                    LyricStyleChip(choice: choice, selected: style.lyrics == choice) { style.lyrics = choice }
+                }
+            }
+            if style.lyrics != .none && !hasLyrics {
+                Label("This part of the song has no synced lyrics. Use Edit Lyrics to add them.",
+                      systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if style.lyrics != .none {
+                Text("Word times are estimates from the line times.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

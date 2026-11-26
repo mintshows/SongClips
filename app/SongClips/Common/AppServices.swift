@@ -43,10 +43,9 @@ final class AppServices {
         return pendingSearch
     }
 
-    /// A window got the clip or the search from a notification.
-    func clearPending() {
+    /// A window got the clip from a notification.
+    func clearPendingClip() {
         pendingClipID = nil
-        pendingSearch = nil
     }
 }
 

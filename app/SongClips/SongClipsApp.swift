@@ -55,6 +55,21 @@ struct SongClipsApp: App {
         .defaultSize(width: 760, height: 820)
         .windowToolbarStyle(.unified)
 
+        // One new clip in each editor window (issue #70). An editor window does not come back
+        // when the app opens again: the clip is not made yet.
+        WindowGroup("New Clip", id: AppInfo.editorWindowID, for: EditorRequest.self) { $request in
+            if case .success(let db) = database {
+                EditorView(request: request, database: db)
+                    .environment(\.appDatabase, db)
+                    .environment(\.renderQueue, renders)
+            }
+        } defaultValue: {
+            EditorRequest()
+        }
+        .defaultSize(width: 1280, height: 820)
+        .windowToolbarStyle(.unified)
+        .restorationBehavior(.disabled)
+
         Settings {
             SettingsView()
         }

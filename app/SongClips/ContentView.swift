@@ -2,10 +2,8 @@ import CoreSpotlight
 import SwiftUI
 
 /// A place in the sidebar (issue #71). On the Mac a sidebar lists places, not actions, so
-/// New Clip is a toolbar button and File › New Clip.
+/// New Clip is a toolbar button and File › New Clip. A new clip opens in its own editor window (issue #70).
 enum SidebarItem: Hashable {
-    /// The clip that you make now: the Find, Clip and Make steps.
-    case newClip
     /// The Library, with one group: all clips, a post state or a format.
     case library(LibraryFilter)
     case browser
@@ -15,7 +13,6 @@ extension SidebarItem {
     /// A text for `@SceneStorage`, for example "library:format:9:16".
     var storageKey: String {
         switch self {
-        case .newClip: "newClip"
         case .browser: "browser"
         case .library(let filter):
             switch filter {
@@ -29,7 +26,7 @@ extension SidebarItem {
     }
 
     init?(storageKey: String) {
-        let all: [SidebarItem] = [.newClip, .browser]
+        let all: [SidebarItem] = [.browser]
             + (LibraryFilter.postStates + LibraryFilter.formats).map(SidebarItem.library)
         guard let item = all.first(where: { $0.storageKey == storageKey }) else { return nil }
         self = item
@@ -39,10 +36,7 @@ extension SidebarItem {
 struct ContentView: View {
     var database: AppDatabase
 
-    @State private var selection: SidebarItem? = .newClip
-    // Kept here, so the search stays when you visit another sidebar item.
-    @State private var findModel = FindModel()
-    @State private var newClipPath: [NewClipRoute] = []
+    @State private var selection: SidebarItem? = .library(.all)
     @State private var library: LibraryModel
     @State private var posting: PostingCenter
     @State private var browser: BrowserModel
@@ -66,11 +60,6 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                if showsClipInProgress {
-                    Label(clipInProgressTitle, systemImage: "waveform")
-                        .tag(SidebarItem.newClip)
-                        .help("The clip that you make now")
-                }
                 Section("Library") {
                     ForEach(LibraryFilter.postStates) { filter in
                         sidebarRow(filter)
@@ -91,9 +80,7 @@ struct ContentView: View {
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 220)
         } detail: {
-            switch selection ?? .newClip {
-            case .newClip:
-                NewClipFlow(model: findModel, path: $newClipPath)
+            switch selection ?? .library(.all) {
             case .library:
                 LibraryView(model: library, onNewClip: newClip)
             case .browser:
@@ -106,7 +93,6 @@ struct ContentView: View {
         })
         .environment(\.postingCenter, posting)
         .focusedSceneValue(\.appActions, AppActions(
-            newClip: newClip,
             show: { selection = $0 },
             importOldClips: {
                 selection = .library(.all)
@@ -139,12 +125,9 @@ struct ContentView: View {
         .onAppear(perform: restore)
         .onReceive(NotificationCenter.default.publisher(for: .showClipInLibrary)) { note in
             if let id = note.object as? Int64 { showInLibrary(id) }
-            AppServices.shared.clearPending()
+            AppServices.shared.clearPendingClip()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .startNewClip)) { note in
-            if let text = note.object as? String { startNewClip(search: text) }
-            AppServices.shared.clearPending()
-        }
+        .opensNewClipRequests()
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             // A click on a clip in Spotlight.
             if let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
@@ -179,6 +162,10 @@ struct ContentView: View {
                 browser.selectedSite = site
                 selection = .browser
             }
+            // Test hook: -SCInitialSearch "text" opens an editor window with this search (issue #70).
+            if let text = UserDefaults.standard.string(forKey: "SCInitialSearch") {
+                openWindow(id: AppInfo.editorWindowID, value: EditorRequest(search: text))
+            }
             DebugSnapshot.scheduleIfRequested()
             DebugMenuDump.scheduleIfRequested()
             DebugMenuDump.openMenuIfRequested()
@@ -212,11 +199,9 @@ struct ContentView: View {
         if let id = AppServices.shared.takePendingClip() { showInLibrary(id) }
     }
 
-    /// Opens New Clip and searches for a song name or a link.
+    /// Opens an editor window that searches for a song name or a link.
     private func startNewClip(search text: String) {
-        newClip()
-        findModel.query = text
-        findModel.submit()
+        openWindow(id: AppInfo.editorWindowID, value: EditorRequest(search: text))
     }
 
     /// Selects the clip of the last run when the clips are loaded.
@@ -229,24 +214,9 @@ struct ContentView: View {
         }
     }
 
-    /// Starts a new clip at the Find step.
+    /// Opens a new editor window for a new clip (issue #70).
     private func newClip() {
-        newClipPath.removeAll()
-        selection = .newClip
-    }
-
-    /// The sidebar shows the clip in progress while you make it, and when you go to another
-    /// place in the middle of the steps, so you can go back to it.
-    private var showsClipInProgress: Bool {
-        selection == .newClip || !newClipPath.isEmpty
-    }
-
-    /// The song of the clip in progress, or "New Clip" at the Find step.
-    private var clipInProgressTitle: String {
-        for route in newClipPath {
-            if case .clip(let target) = route { return target.title }
-        }
-        return "New Clip"
+        openWindow(id: AppInfo.editorWindowID, value: EditorRequest())
     }
 
     /// The format groups with clips. The selected group stays, also when it becomes empty.

@@ -66,6 +66,8 @@ final class ClipModel: UndoRegistering {
     @ObservationIgnored weak var undoManager: UndoManager?
     /// The clip window when a drag began. One drag is one undo action.
     @ObservationIgnored private var dragOrigin: ClipWindow?
+    /// The lyrics timing when a drag of the lyric lane began (issue #70). One drag is one undo action.
+    @ObservationIgnored private var lyricsDragOrigin: Double?
 
     init(target: ClipTarget, database: AppDatabase) {
         self.target = target
@@ -231,6 +233,26 @@ final class ClipModel: UndoRegistering {
         let old = lyricsOffset
         saveLyricsOffset(seconds)
         undoManager?.registerChange("Change Lyrics Timing", on: self, from: old, to: lyricsOffset) {
+            $0.saveLyricsOffset($1)
+        }
+    }
+
+    /// The lyrics timing goes from 60 s earlier to 60 s later.
+    static let lyricsOffsetRange: ClosedRange<Double> = -60...60
+
+    /// Moves all lyric lines while the pointer drags the lyric lane. The library keeps the
+    /// timing when the drag ends.
+    func dragLyrics(to seconds: Double) {
+        if lyricsDragOrigin == nil { lyricsDragOrigin = lyricsOffset }
+        lyricsOffset = (min(max(seconds, Self.lyricsOffsetRange.lowerBound), Self.lyricsOffsetRange.upperBound) * 10).rounded() / 10
+    }
+
+    /// Ends the drag of the lyric lane. The undo puts the lyrics back where they were when the drag began.
+    func endLyricsDrag() {
+        guard let origin = lyricsDragOrigin else { return }
+        lyricsDragOrigin = nil
+        saveLyricsOffset(lyricsOffset)
+        undoManager?.registerChange("Change Lyrics Timing", on: self, from: origin, to: lyricsOffset) {
             $0.saveLyricsOffset($1)
         }
     }
