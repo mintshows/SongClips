@@ -23,6 +23,7 @@ struct LibraryView: View {
     @State private var typedAt = Date.distantPast
     @Environment(\.appDatabase) private var database
     @Environment(\.renderQueue) private var queue
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let columns = [GridItem(.adaptive(minimum: 170, maximum: 230), spacing: 18)]
 
@@ -130,6 +131,7 @@ struct LibraryView: View {
             } actions: {
                 Button("Make a clip", action: onNewClip)
                     .buttonStyle(.borderedProminent)
+                    .tint(.brand)
             }
         } else {
             if model.visible.isEmpty && renderingJobs.isEmpty {
@@ -228,7 +230,7 @@ struct LibraryView: View {
             }
             .onChange(of: model.cursorID) { _, id in
                 guard let id else { return }
-                withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { proxy.scrollTo(id) }
             }
             .onAppear { gridFocused = true }
         }

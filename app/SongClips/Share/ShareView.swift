@@ -124,7 +124,7 @@ struct ShareView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .tint(on ? .orange : nil)
+                    .tint(on ? .accentColor : nil)
                     .help(on ? "Remove \(tag) from the caption" : "Add \(tag) to the caption")
                 }
             }

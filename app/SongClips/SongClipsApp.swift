@@ -50,7 +50,6 @@ struct SongClipsApp: App {
                     .environment(\.appDatabase, db)
                     .environment(\.renderQueue, renders)
                     .environment(\.postingCenter, posting)
-                    .tint(.orange)
             }
         }
         .defaultSize(width: 760, height: 820)

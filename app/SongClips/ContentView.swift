@@ -155,7 +155,6 @@ struct ContentView: View {
         .onChange(of: library.summaries, initial: true) { _, summaries in
             if !summaries.isEmpty { SpotlightIndex.shared.update(with: summaries) }
         }
-        .tint(.orange)
         .task { await library.observe() }
         .task {
             // Issue #9: import the clips from the old scripts once, at first launch.

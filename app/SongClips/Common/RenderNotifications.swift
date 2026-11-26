@@ -49,6 +49,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         UNUserNotificationCenter.current().delegate = self
         NSApp.servicesProvider = services
         NSUpdateDynamicServices()
+        #if DEBUG
+        // Test hook: -SCAppearance dark|light shows the app in that mode (issue #74).
+        switch UserDefaults.standard.string(forKey: "SCAppearance") {
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        default: break
+        }
+        #endif
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
