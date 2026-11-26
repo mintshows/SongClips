@@ -28,6 +28,23 @@ struct LibraryScreenTests {
         #expect(LibraryFilter.needsAttention.includes(failed))
     }
 
+    @Test func formatGroupsFollowTheLookOrTheVideo() {
+        // An old clip has no look: its group comes from the format of its video, 1:1 here.
+        let old = summary()
+        #expect(LibraryFilter.format(.square).includes(old))
+        #expect(!LibraryFilter.format(.vertical).includes(old))
+        // A clip with a look: its group comes from the look.
+        let wide = summary(look: ClipStyle(format: .landscape).json)
+        #expect(LibraryFilter.format(.landscape).includes(wide))
+        #expect(!LibraryFilter.format(.square).includes(wide))
+    }
+
+    @Test func theSidebarListsPostStatesThenFormats() {
+        #expect(LibraryFilter.postStates.map(\.title) == ["All Clips", "Not Posted", "Posted", "Needs Attention"])
+        #expect(LibraryFilter.formats.map(\.title) == ["Vertical 9:16", "Portrait 4:5", "Square 1:1", "Wide 16:9"])
+        #expect(Set(LibraryFilter.postStates + LibraryFilter.formats).count == 8, "Each group has its own sidebar tag")
+    }
+
     @Test func postStateText() {
         #expect(summary().postStateText == "Not posted")
         #expect(summary(posts: [.posted]).postStateText == "Posted on 1 site")

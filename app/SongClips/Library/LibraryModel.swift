@@ -1,13 +1,44 @@
 import Foundation
 
-/// The Library filters from the prototype.
-enum LibraryFilter: String, CaseIterable, Identifiable {
-    case all = "All"
-    case notPosted = "Not posted"
-    case posted = "Posted"
-    case needsAttention = "Needs attention"
+/// The groups of the Library. The sidebar lists them (issue #71): the post states, then the formats.
+enum LibraryFilter: Hashable, Identifiable {
+    case all
+    case notPosted
+    case posted
+    case needsAttention
+    /// The clips made in one video format, for example 9:16.
+    case format(ClipFormat)
 
-    var id: String { rawValue }
+    /// The post-state groups, in sidebar order.
+    static let postStates: [LibraryFilter] = [.all, .notPosted, .posted, .needsAttention]
+    /// A group for each video format, in sidebar order.
+    static let formats: [LibraryFilter] = ClipFormat.allCases.map(LibraryFilter.format)
+
+    var id: Self { self }
+
+    /// The name in the sidebar and in the window title.
+    var title: String {
+        switch self {
+        case .all: "All Clips"
+        case .notPosted: "Not Posted"
+        case .posted: "Posted"
+        case .needsAttention: "Needs Attention"
+        case .format(let format): format.label
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .all: "square.grid.2x2"
+        case .notPosted: "tray"
+        case .posted: "paperplane"
+        case .needsAttention: "exclamationmark.triangle"
+        case .format(.vertical): "rectangle.ratio.9.to.16"
+        case .format(.portrait): "rectangle.ratio.3.to.4"
+        case .format(.square): "square"
+        case .format(.landscape): "rectangle.ratio.16.to.9"
+        }
+    }
 
     func includes(_ summary: ClipSummary) -> Bool {
         switch (self, summary.postState) {
@@ -15,7 +46,17 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         case (.notPosted, .notPosted): true
         case (.posted, .posted): true
         case (.needsAttention, .needsAttention): true
+        case (.format(let format), _): summary.style.format == format
         default: false
+        }
+    }
+
+    /// True when a clip that renders now belongs in this group. A new clip is not posted yet.
+    func includes(_ job: RenderJob) -> Bool {
+        switch self {
+        case .all, .notPosted: true
+        case .posted, .needsAttention: false
+        case .format(let format): job.style.format == format
         }
     }
 }

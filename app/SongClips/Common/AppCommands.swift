@@ -136,9 +136,9 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(before: .sidebar) {
-            Button("New Clip Screen") { app?.show(.newClip) }
+            Button("Clip in Progress") { app?.show(.newClip) }
                 .keyboardShortcut(.showNewClip)
-            Button("Library") { app?.show(.library) }
+            Button("Library") { app?.show(.library(.all)) }
                 .keyboardShortcut(.showLibrary)
             Button("Post in Browser") { app?.show(.browser) }
                 .keyboardShortcut(.showBrowser)
