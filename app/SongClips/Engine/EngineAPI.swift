@@ -1,6 +1,6 @@
 import Foundation
 
-/// A song match from `songclip.py --search-songs`.
+/// A song match from the iTunes search.
 struct SearchSong: Decodable, Sendable, Identifiable, Hashable {
     var artist: String
     var song: String
@@ -30,7 +30,7 @@ struct SearchSong: Decodable, Sendable, Identifiable, Hashable {
     }
 }
 
-/// A ranked YouTube result from `songclip.py --sources`.
+/// A ranked YouTube result for a song.
 struct SourceResult: Decodable, Sendable, Identifiable, Hashable {
     struct Badge: Decodable, Sendable, Hashable {
         enum Kind: String, Decodable, Sendable { case good, warn, plain }
@@ -69,7 +69,7 @@ struct SourcesResponse: Decodable, Sendable {
     }
 }
 
-/// The `--dry-run --json` result for a pasted YouTube link.
+/// The video of a pasted YouTube link, with the names from its title.
 struct LinkLookupResponse: Decodable, Sendable {
     struct Match: Decodable, Sendable {
         var title: String?
@@ -99,25 +99,18 @@ struct LinkLookupResponse: Decodable, Sendable {
     }
 }
 
-/// Typed calls to the engine.
+/// Typed calls to the engine. The search runs in Swift (`SongSearch`). The make step still uses songclip.py.
 enum EngineAPI {
     static func searchSongs(_ text: String) async throws -> [SearchSong] {
-        let data = try await PythonEngine.run(["--search-songs=\(text)"])
-        return try JSONDecoder().decode(SongSearchResponse.self, from: data).songs
+        try await SongSearch.app().songs(matching: text)
     }
 
     static func sources(for song: SearchSong) async throws -> [SourceResult] {
-        var args = ["--sources"]
-        if let album = song.album, !album.isEmpty { args.append("--album=\(album)") }
-        if let seconds = song.seconds, seconds > 0 { args.append("--album-seconds=\(seconds)") }
-        args += ["--", song.artist, song.song]
-        let data = try await PythonEngine.run(args)
-        return try JSONDecoder().decode(SourcesResponse.self, from: data).sources
+        try await SongSearch.app().sources(for: song).sources
     }
 
     static func lookUp(link: String) async throws -> LinkLookupResponse {
-        let data = try await PythonEngine.run(["--dry-run", "--json", "--", link, "0"])
-        return try JSONDecoder().decode(LinkLookupResponse.self, from: data)
+        try await SongSearch.app().lookUp(link: link)
     }
 }
 
