@@ -3,10 +3,14 @@ import SwiftUI
 /// Screen 2: choose the part of the song for the clip.
 struct ClipView: View {
     @State private var model: ClipModel
+    @State private var lyrics: LyricsModel
+    @State private var showsLyrics = false
     var onNext: (ClipDraft) -> Void
 
-    init(target: ClipTarget, database: AppDatabase, onNext: @escaping (ClipDraft) -> Void) {
+    init(target: ClipTarget, database: AppDatabase, lyricsClient: LRCLibClient = .app(),
+         onNext: @escaping (ClipDraft) -> Void) {
         _model = State(initialValue: ClipModel(target: target, database: database))
+        _lyrics = State(initialValue: LyricsModel(songId: target.songId, database: database, client: lyricsClient))
         self.onNext = onNext
     }
 
@@ -40,6 +44,14 @@ struct ClipView: View {
         }
         .navigationTitle("Choose the clip")
         .task { await model.prepare() }
+        .task(id: model.song?.id) {
+            if let song = model.song { await lyrics.load(song: song, seconds: model.source?.durationSeconds) }
+        }
+        .sheet(isPresented: $showsLyrics) {
+            if let song = model.song {
+                LyricsSheet(model: lyrics, song: song, seconds: model.source?.durationSeconds)
+            }
+        }
         #if DEBUG
         // Test hook: -SCAutoMake YES presses Next when the audio is ready.
         .onChange(of: model.phase == .ready) { _, ready in
@@ -67,6 +79,7 @@ struct ClipView: View {
                 Text(model.target.artist).foregroundStyle(.secondary)
             }
             Spacer()
+            if model.song != nil { lyricsButton }
             if let source = model.source {
                 VStack(alignment: .trailing, spacing: 3) {
                     Text("Audio source").font(.caption).foregroundStyle(.secondary)
@@ -75,6 +88,25 @@ struct ClipView: View {
                 }
             }
         }
+    }
+
+    /// The lyrics state. A click opens the lyrics text.
+    private var lyricsButton: some View {
+        Button {
+            showsLyrics = true
+        } label: {
+            HStack(spacing: 6) {
+                if lyrics.phase == .searching || lyrics.phase == .idle {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: lyrics.errorMessage == nil ? "quote.bubble" : "exclamationmark.triangle")
+                }
+                Text(lyrics.summary)
+            }
+        }
+        .disabled(lyrics.phase == .searching || lyrics.phase == .idle)
+        .help(lyrics.errorMessage ?? "Shows the lyrics. You can edit the text and the times.")
+        .padding(.trailing, 12)
     }
 
     private func downloading(_ progress: Double?) -> some View {
