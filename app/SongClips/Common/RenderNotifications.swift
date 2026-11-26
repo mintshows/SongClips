@@ -42,8 +42,13 @@ enum RenderNotifications {
 
 /// Receives the clicks on the notifications.
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    /// The handler of the Services menu item. NSApp keeps only a weak reference.
+    private let services = SongClipsServices()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
+        NSApp.servicesProvider = services
+        NSUpdateDynamicServices()
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

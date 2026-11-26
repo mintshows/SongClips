@@ -13,6 +13,9 @@ struct SongClipsApp: App {
     init() {
         renders = (try? database.get()).map(RenderQueue.app(database:))
         posting = (try? database.get()).map { PostingCenter(database: $0, accounts: AppAccounts()) }
+        // Shortcuts, Spotlight and the Services menu use the same library and queue (issue #73).
+        AppServices.shared.database = try? database.get()
+        AppServices.shared.renders = renders
         // The files of clips deleted in an earlier run go to the Trash. Undo cannot get them back.
         // Not in tests, because a test run must not change the library of the app.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {

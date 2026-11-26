@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 /// A place in the sidebar (issue #71). On the Mac a sidebar lists places, not actions, so
@@ -138,6 +139,21 @@ struct ContentView: View {
         .onAppear(perform: restore)
         .onReceive(NotificationCenter.default.publisher(for: .showClipInLibrary)) { note in
             if let id = note.object as? Int64 { showInLibrary(id) }
+            AppServices.shared.clearPending()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .startNewClip)) { note in
+            if let text = note.object as? String { startNewClip(search: text) }
+            AppServices.shared.clearPending()
+        }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            // A click on a clip in Spotlight.
+            if let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+               let id = SpotlightIndex.clipID(from: identifier) {
+                showInLibrary(id)
+            }
+        }
+        .onChange(of: library.summaries, initial: true) { _, summaries in
+            if !summaries.isEmpty { SpotlightIndex.shared.update(with: summaries) }
         }
         .tint(.orange)
         .task { await library.observe() }
@@ -192,6 +208,16 @@ struct ContentView: View {
         if let item = SidebarItem(storageKey: storedSidebar) { selection = item }
         if !storedSearch.isEmpty { library.searchText = storedSearch }
         restoreSelectedClip()
+        // A shortcut or the Services menu that launched the app.
+        if let text = AppServices.shared.takePendingSearch() { startNewClip(search: text) }
+        if let id = AppServices.shared.takePendingClip() { showInLibrary(id) }
+    }
+
+    /// Opens New Clip and searches for a song name or a link.
+    private func startNewClip(search text: String) {
+        newClip()
+        findModel.query = text
+        findModel.submit()
     }
 
     /// Selects the clip of the last run when the clips are loaded.
