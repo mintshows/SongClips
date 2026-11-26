@@ -93,3 +93,60 @@ extension Array where Element == LyricLine {
         return result
     }
 }
+
+/// One word of a lyric line, with an estimated time (issue #26). `range` is in UTF-16 units of
+/// the line text, for the text attributes.
+struct TimedWord: Equatable, Sendable {
+    var range: NSRange
+    var start: Double
+    var end: Double
+}
+
+extension TimedLyric {
+    /// The seconds for each letter when a line is sung. A line that has more time than this
+    /// stops before its end: the singer often holds the last word, or a pause comes.
+    static let secondsPerLetter = 0.08
+
+    /// The time when the last word of the line is sung.
+    var sungEnd: Double {
+        let letters = text.filter { !$0.isWhitespace }.count
+        return start + Swift.min((end - start) * 0.9, Swift.max(0.6, Double(letters) * Self.secondsPerLetter))
+    }
+
+    /// The words of the line with estimated times. LRC gives a time for each line only, so the
+    /// time of the line is shared out by the number of letters in each word.
+    var words: [TimedWord] {
+        let utf16 = text as NSString
+        var ranges: [NSRange] = []
+        var location = 0
+        while location < utf16.length {
+            let rest = NSRange(location: location, length: utf16.length - location)
+            let space = utf16.rangeOfCharacter(from: .whitespacesAndNewlines, range: rest)
+            let end = space.location == NSNotFound ? utf16.length : space.location
+            if end > location { ranges.append(NSRange(location: location, length: end - location)) }
+            location = end + (space.location == NSNotFound ? 0 : space.length)
+        }
+        let weights = ranges.map { Double($0.length) + 1 }
+        let total = weights.reduce(0, +)
+        let span = sungEnd - start
+        var time = start
+        return zip(ranges, weights).map { range, weight in
+            let length = total > 0 ? span * weight / total : 0
+            defer { time += length }
+            return TimedWord(range: range, start: time, end: time + length)
+        }
+    }
+
+    /// The line `seconds` earlier.
+    func shifted(by seconds: Double) -> TimedLyric {
+        TimedLyric(id: id, start: start - seconds, end: end - seconds, text: text)
+    }
+}
+
+extension Array where Element == TimedLyric {
+    /// The lines that play in the clip, with times from the start of the clip. A line that
+    /// started before the clip has a time below 0.
+    func inClip(start: Double, length: Double) -> [TimedLyric] {
+        filter { $0.overlaps(start, start + length) }.map { $0.shifted(by: start) }
+    }
+}

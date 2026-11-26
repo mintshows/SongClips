@@ -16,11 +16,14 @@ struct ClipContent {
     /// The image file of the user (`ClipStyle.ownImage`), when the style has one.
     var ownImage: NSImage?
     var ownPalette: ArtPalette?
+    /// The lyric lines of the clip, with times from the start of the clip (issue #26).
+    var lyrics: [TimedLyric]
 
-    init(art: NSImage?, artist: String, title: String, ownImage: NSImage? = nil) {
+    init(art: NSImage?, artist: String, title: String, ownImage: NSImage? = nil, lyrics: [TimedLyric] = []) {
         self.art = art
         self.artist = artist
         self.title = title
+        self.lyrics = lyrics
         palette = ArtPalette.from(art?.cgImage)
         self.ownImage = ownImage
         ownPalette = ownImage.map { ArtPalette.from($0.cgImage) }
@@ -34,6 +37,14 @@ struct ClipContent {
     /// The colors of the image in the art place.
     func palette(for style: ClipStyle) -> ArtPalette {
         style.usesOwnCover ? ownPalette ?? palette : palette
+    }
+
+    /// A time that shows the lyrics well in a still preview: a part into the first line that is sung
+    /// in the clip. 0 when the clip has no lyrics.
+    func lyricsPreviewTime(length: Double) -> Double {
+        guard let line = lyrics.first(where: { $0.overlaps(0, length) && $0.sungEnd > 0 }) else { return 0 }
+        let start = max(0, line.start)
+        return min(start + (line.sungEnd - start) * 0.55, length)
     }
 }
 
@@ -56,6 +67,10 @@ struct FrameGeometry: Equatable {
     var artistGap: CGFloat = 24
     /// The edge where full-bleed art fades into the background. Nil when the art fills the frame.
     var fadeEdge: Edge?
+    /// The area of the lyrics (issue #26), under the artist line or above the title line.
+    var lyrics: CGRect = .zero
+    /// The largest font size of the lyrics.
+    var lyricsSize: CGFloat = 0
 
     /// The progress bar along the bottom.
     var bar: CGRect { CGRect(x: 0, y: height - 10, width: width, height: 10) }
@@ -75,6 +90,42 @@ struct FrameGeometry: Equatable {
         case .fullBleed: setFullBleed(format)
         case .typeOnly: setTypeOnly(format)
         }
+        setLyrics(style)
+    }
+
+    /// The bottom of the artist line, for the largest font sizes.
+    var artistBottom: CGFloat { titleTop + titleSize + artistGap + artistSize }
+
+    /// The lyrics go in the free space next to the title and the artist. They do not cover them.
+    private mutating func setLyrics(_ style: ClipStyle) {
+        let format = style.format
+        lyricsSize = switch format {
+        case .vertical: 64
+        case .portrait: 56
+        case .square: 48
+        case .landscape: 56
+        }
+        // Reels and TikTok put their buttons and the caption over the bottom of a vertical video.
+        let bottomLimit = height - (format == .vertical ? 240 : 40)
+        var top: CGFloat, bottom: CGFloat
+        switch (style.layout, format) {
+        case (.fullBleed, .vertical), (.fullBleed, .portrait), (.fullBleed, .square):
+            // The text is at the bottom, so the lyrics go above the title.
+            bottom = titleTop - 40
+            top = bottom - (format == .vertical ? 260 : 180)
+        case (.typeOnly, _):
+            top = artistBottom + 70
+            bottom = min(bottomLimit, top + (format == .vertical ? 360 : 240))
+        case (_, .landscape):
+            top = artistBottom + 50
+            bottom = min(bottomLimit, top + 240)
+        default:
+            top = artistBottom + 44
+            bottom = bottomLimit
+        }
+        // Keep space for one line of the minimum size.
+        if bottom - top < 70 { bottom = min(height - 16, top + 70) }
+        lyrics = CGRect(x: textLeft, y: top, width: textWidth, height: max(0, bottom - top))
     }
 
     /// The art in the middle, the text under it. The medium size of 9:16 and 1:1 is the layout of
@@ -158,6 +209,8 @@ struct ClipFrameView: View {
     var turn: Double = 0
     /// The part of the clip that played, from 0 to 1.
     var progress: Double = 0
+    /// The seconds from the start of the clip, for the lyrics.
+    var time: Double = 0
 
     var body: some View {
         let geometry = FrameGeometry(style)
@@ -174,6 +227,11 @@ struct ClipFrameView: View {
             let artistTop = geometry.titleTop + titleText.font.pointSize + geometry.artistGap
             line(titleText, color: .white, top: geometry.titleTop, geometry: geometry)
             line(artistText, color: Color(white: 225 / 255), top: artistTop, geometry: geometry)
+            if parts == .all, let layer = ClipFrame.lyricsLayer(content, style: style, geometry: geometry),
+               let image = layer.image(at: time) {
+                Image(decorative: image, scale: 1)
+                    .offset(x: layer.rect.minX, y: layer.rect.minY)
+            }
             if parts == .all && style.progressBar {
                 let bar = geometry.bar
                 Rectangle()
@@ -220,8 +278,11 @@ struct ClipFrameView: View {
                 .mask(fadeMask(geometry.fadeEdge))
                 .offset(x: rect.minX, y: rect.minY)
             if geometry.fadeEdge == nil {
-                // The text is over the art, so the bottom of the art is darker.
-                LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black.opacity(0.7), location: 1)],
+                // The text is over the art, so the bottom of the art is darker. The lyrics are above
+                // the title, so with lyrics the dark part starts higher.
+                let lyrics = style.lyrics != .none && !content.lyrics.isEmpty
+                LinearGradient(stops: [.init(color: .clear, location: lyrics ? 0.3 : 0.5),
+                                       .init(color: .black.opacity(lyrics ? 0.8 : 0.7), location: 1)],
                                startPoint: .top, endPoint: .bottom)
                     .frame(width: rect.width, height: rect.height)
                     .offset(x: rect.minX, y: rect.minY)
@@ -425,7 +486,17 @@ enum ClipFrame {
         if style.progressBar {
             scene.bar = ClipRenderer.Scene.Bar(rect: geometry.bar, color: style.highlight.color(in: content.palette(for: style)).cgColor)
         }
+        scene.lyrics = lyricsLayer(content, style: style, geometry: geometry)
         return scene
+    }
+
+    /// The lyrics of the clip in the style. Nil when the style shows no lyrics or the clip has none.
+    static func lyricsLayer(_ content: ClipContent, style: ClipStyle, geometry: FrameGeometry? = nil) -> LyricsLayer? {
+        guard style.lyrics != .none, !content.lyrics.isEmpty else { return nil }
+        let geometry = geometry ?? FrameGeometry(style)
+        return LyricsLayer(lines: content.lyrics, style: style.lyrics, font: style.font,
+                           highlight: style.highlight.color(in: content.palette(for: style)),
+                           rect: geometry.lyrics, size: geometry.lyricsSize, centered: geometry.textAlignment != .leading)
     }
 }
 
@@ -448,7 +519,8 @@ struct ClipFramePreview: View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { timeline in
             let time = playing ? timeline.date.timeIntervalSince(start).truncatingRemainder(dividingBy: max(seconds, 1)) : 0
             ClipFrameView(content: content, style: style, turn: time / ClipFrame.secondsPerTurn,
-                          progress: playing ? time / max(seconds, 1) : 0.35)
+                          progress: playing ? time / max(seconds, 1) : 0.35,
+                          time: playing ? time : content.lyricsPreviewTime(length: seconds))
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: geometry.width * scale, height: height, alignment: .topLeading)
         }

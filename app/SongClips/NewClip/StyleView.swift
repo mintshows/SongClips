@@ -141,7 +141,7 @@ struct StyleView: View {
                     Label(playing ? "Stop" : "Play Preview", systemImage: playing ? "stop.fill" : "play.fill")
                         .frame(minWidth: 110)
                 }
-                .help("Show the record and the progress bar as they move in the video. There is no sound.")
+                .help("Show the record, the lyrics and the progress bar as they move in the video. There is no sound.")
                 Text(style.format.label)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -166,6 +166,25 @@ struct StyleView: View {
             if let templates {
                 section("My templates") {
                     myTemplates(templates)
+                }
+            }
+
+            section("Lyrics") {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(ClipStyle.LyricStyle.allCases) { choice in
+                        LyricStyleChip(choice: choice, selected: style.lyrics == choice) { style.lyrics = choice }
+                    }
+                }
+                if style.lyrics != .none && content.lyrics.isEmpty {
+                    Label("This part of the song has no synced lyrics. Use Edit Lyrics on the Clip screen to add them.",
+                          systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if style.lyrics != .none {
+                    Text("Word times are estimates from the line times.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -253,7 +272,7 @@ struct StyleView: View {
                     }
                 }
                 Toggle("Progress bar at the bottom", isOn: $style.progressBar)
-                Text("The progress bar uses this color. Lyrics will use it too.")
+                Text("The progress bar and the lyrics use this color.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -303,6 +322,47 @@ struct StyleView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline)
             content()
+        }
+    }
+}
+
+/// One lyric style, as a button with a small sample.
+private struct LyricStyleChip: View {
+    var choice: ClipStyle.LyricStyle
+    var selected: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .frame(height: 22)
+                Text(choice.label)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(selected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Lyrics: \(choice.label)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var symbol: String {
+        switch choice {
+        case .none: "nosign"
+        case .line: "text.alignleft"
+        case .karaoke: "music.mic"
+        case .typewriter: "character.cursor.ibeam"
+        case .wordByWord: "textformat.size.larger"
+        case .subtitleBar: "captions.bubble"
         }
     }
 }

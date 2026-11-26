@@ -126,6 +126,34 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
         }
     }
 
+    /// How the lyrics show in the video (issue #26).
+    enum LyricStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+        case none
+        /// The line that is sung now.
+        case line
+        /// The line that is sung now. Each word takes the highlight color when it is sung. The next line is under it.
+        case karaoke
+        /// The letters of the line come one by one, as the line is sung.
+        case typewriter
+        /// One large word at a time.
+        case wordByWord
+        /// The line on a dark bar, as subtitles.
+        case subtitleBar
+
+        var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .none: "None"
+            case .line: "Line"
+            case .karaoke: "Karaoke"
+            case .typewriter: "Typewriter"
+            case .wordByWord: "Word by word"
+            case .subtitleBar: "Subtitle bar"
+            }
+        }
+    }
+
     var format: ClipFormat = .vertical
     var layout: Layout = .blurredCover
     var background: Background = .blurredArt
@@ -136,10 +164,11 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
     var progressBar = false
     /// An image file of the user, as the background or in place of the album art.
     var ownImage: OwnImage?
+    var lyrics: LyricStyle = .none
 
     init(format: ClipFormat = .vertical, layout: Layout = .blurredCover, background: Background = .blurredArt,
          artSize: ArtSize = .medium, font: FontChoice = .sans, highlight: Highlight = .fromArt, progressBar: Bool = false,
-         ownImage: OwnImage? = nil) {
+         ownImage: OwnImage? = nil, lyrics: LyricStyle = .none) {
         self.format = format
         self.layout = layout
         self.background = background
@@ -148,6 +177,7 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
         self.highlight = highlight
         self.progressBar = progressBar
         self.ownImage = ownImage
+        self.lyrics = lyrics
     }
 
     /// True when the frame shows the image of the user in place of the album art.
@@ -183,6 +213,7 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
         highlight = value(.highlight, .fromArt)
         progressBar = (try? c.decodeIfPresent(Bool.self, forKey: .progressBar)).flatMap { $0 } ?? false
         ownImage = (try? c.decodeIfPresent(OwnImage.self, forKey: .ownImage)).flatMap { $0 }
+        lyrics = value(.lyrics, .none)
     }
 
     var json: String {

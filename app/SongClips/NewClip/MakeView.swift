@@ -109,7 +109,8 @@ struct MakeView: View {
     private var choosing: some View {
         StyleView(style: $model.style,
                   content: ClipContent(art: previewArt, artist: model.draft.artist, title: model.draft.title,
-                                       ownImage: ownImage?.path == model.style.ownImage?.path ? ownImage?.image : nil),
+                                       ownImage: ownImage?.path == model.style.ownImage?.path ? ownImage?.image : nil,
+                                       lyrics: model.lyricLines),
                   seconds: model.draft.lengthSeconds, templates: model.templates)
             .task(id: model.song?.artworkURL) {
                 guard let url = model.song?.artworkURL.flatMap(URL.init(string:)),

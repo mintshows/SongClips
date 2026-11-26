@@ -37,15 +37,18 @@ enum ClipRenderer {
         var still: CGImage
         var record: Record?
         var bar: Bar?
+        /// The lyrics, drawn again in each frame (issue #26).
+        var lyrics: LyricsLayer?
 
-        init(still: CGImage, record: Record? = nil, bar: Bar? = nil) {
+        init(still: CGImage, record: Record? = nil, bar: Bar? = nil, lyrics: LyricsLayer? = nil) {
             self.still = still
             self.record = record
             self.bar = bar
+            self.lyrics = lyrics
         }
 
         /// True when all frames are the same.
-        var isStill: Bool { record == nil && bar == nil }
+        var isStill: Bool { record == nil && bar == nil && lyrics == nil }
 
         /// Draws the frame at `seconds` from the start. `part` is the part of the clip that played.
         func draw(in context: CGContext, seconds: Double, part: Double) {
@@ -67,6 +70,7 @@ enum ClipRenderer {
                 context.fill(CGRect(x: bar.rect.minX, y: height - bar.rect.maxY,
                                     width: bar.rect.width * min(max(part, 0), 1), height: bar.rect.height))
             }
+            lyrics?.draw(in: context, at: seconds, frameHeight: height)
         }
     }
 

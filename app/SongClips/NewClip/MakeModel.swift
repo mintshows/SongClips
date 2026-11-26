@@ -21,6 +21,9 @@ final class MakeModel {
     let templates: TemplateLibrary
     private(set) var phase: Phase = .choosing
     private(set) var song: Song?
+    /// The synced lyric lines in the clip, with times from the start of the clip. Empty when the
+    /// song has no synced lyrics in this part.
+    private(set) var lyricLines: [TimedLyric] = []
     /// The step that runs now. Nil before the first step.
     private(set) var step: MakeStep?
     /// The last message from the engine, for example "  using iTunes (In Rainbows)".
@@ -38,6 +41,14 @@ final class MakeModel {
         remembersStyle = style == nil
         templates = TemplateLibrary(database: database)
         song = try? database.song(id: draft.songId)
+        lyricLines = Self.lyricLines(for: draft, database: database)
+    }
+
+    /// The lyric lines of the song in the clip, moved by the lyrics timing of the source (issue #25).
+    static func lyricLines(for draft: ClipDraft, database: AppDatabase) -> [TimedLyric] {
+        guard let lyrics = try? database.lyrics(songId: draft.songId), lyrics.isSynced else { return [] }
+        let offset = (try? database.source(id: draft.sourceId))?.lyricsOffset ?? 0
+        return lyrics.lines.timed(offset: offset).inClip(start: draft.startSeconds, length: draft.lengthSeconds)
     }
 
     var isMaking: Bool { phase == .making }
@@ -70,7 +81,7 @@ final class MakeModel {
             let request = MakeClipRequest(
                 song: song, source: source,
                 startSeconds: draft.startSeconds, lengthSeconds: draft.lengthSeconds,
-                fadeIn: draft.fadeIn, fadeOut: draft.fadeOut, style: style,
+                fadeIn: draft.fadeIn, fadeOut: draft.fadeOut, style: style, lyrics: lyricLines,
                 audioFile: audio, outputFolder: folder)
 
             let result = try await EngineAPI.makeClip(request) { step, message in
