@@ -9,7 +9,7 @@ enum AppShortcut: CaseIterable {
     case editLyrics
     case startEarlier, startLater, startEarlierFine, startLaterFine
     case loudestPart, lyricsEarlier, lyricsLater, makeClip
-    case postToSites, copyLinksPost, deleteClip
+    case postToSites, copyLinksPost, deleteClip, quickLook
     case showNewClip, showLibrary, showBrowser
 
     var key: KeyEquivalent {
@@ -27,6 +27,7 @@ enum AppShortcut: CaseIterable {
         case .postToSites: "p"
         case .copyLinksPost: "c"
         case .deleteClip: .delete
+        case .quickLook: "y"
         case .showNewClip: "1"
         case .showLibrary: "2"
         case .showBrowser: "3"
@@ -35,7 +36,7 @@ enum AppShortcut: CaseIterable {
 
     var modifiers: EventModifiers {
         switch self {
-        case .newClip, .makeClip, .deleteClip, .showNewClip, .showLibrary, .showBrowser: .command
+        case .newClip, .makeClip, .deleteClip, .quickLook, .showNewClip, .showLibrary, .showBrowser: .command
         case .newWindow, .editLyrics, .startEarlier, .startLater, .lyricsEarlier, .lyricsLater: [.command, .option]
         case .importOldClips, .showInFinder, .loudestPart, .postToSites, .copyLinksPost: [.command, .shift]
         case .startEarlierFine, .startLaterFine: [.command, .option, .shift]
@@ -69,16 +70,21 @@ struct StyleScreenActions {
     var make: () -> Void
 }
 
-/// The actions for the selected clip in the Library.
+/// The actions for the selected clips in the Library. Some actions work on one clip only.
 struct LibraryActions {
-    var summary: ClipSummary
+    /// The selected clips. Never empty.
+    var summaries: [ClipSummary]
     var postToSites: () -> Void
     var makeAgain: (ClipFormat?) -> Void
     var saveToPhotos: () -> Void
     var showInFinder: () -> Void
+    var open: () -> Void
+    var quickLook: () -> Void
     var delete: () -> Void
 
-    var caption: String? { summary.clip.caption.flatMap { $0.isEmpty ? nil : $0 } }
+    /// The selected clip when only one is selected.
+    var single: ClipSummary? { summaries.count == 1 ? summaries[0] : nil }
+    var caption: String? { single?.clip.caption.flatMap { $0.isEmpty ? nil : $0 } }
 }
 
 extension FocusedValues {
@@ -203,26 +209,36 @@ struct AppCommands: Commands {
 
     @ViewBuilder
     private var libraryMenu: some View {
+        Button(library.map { $0.summaries.count > 1 ? "Open \($0.summaries.count) Videos" : "Open Video" } ?? "Open Video") {
+            library?.open()
+        }
+        .disabled(library == nil)
+        Button("Quick Look") { library?.quickLook() }
+            .keyboardShortcut(.quickLook)
+            .disabled(library == nil)
+        Divider()
         Button("Post to Sites…") { library?.postToSites() }
             .keyboardShortcut(.postToSites)
-            .disabled(library == nil)
+            .disabled(library?.single == nil)
         Button("Copy the Links Post") { library?.caption.map(copy) }
             .keyboardShortcut(.copyLinksPost)
             .disabled(library?.caption == nil)
         Button("Save to Photos") { library?.saveToPhotos() }
             .disabled(library == nil)
-        Menu("Make Again") {
-            if let library {
-                ForEach(ClipFormat.allCases.filter { $0 != library.summary.style.format }) { format in
-                    Button("\(format.label) Copy") { library.makeAgain(format) }
+        if let single = library?.single, ClipDraft(remaking: single) != nil {
+            Menu("Make Again") {
+                ForEach(ClipFormat.allCases.filter { $0 != single.style.format }) { format in
+                    Button("\(format.label) Copy") { library?.makeAgain(format) }
                 }
                 Divider()
-                Button("In Another Style…") { library.makeAgain(nil) }
+                Button("In Another Style…") { library?.makeAgain(nil) }
             }
+        } else {
+            // A menu item that is off. A submenu does not show the off state in all cases.
+            Button("Make Again") {}.disabled(true)
         }
-        .disabled(library.map { ClipDraft(remaking: $0.summary) == nil } ?? true)
         Divider()
-        Button("Delete Clip") { library?.delete() }
+        Button(LibraryModel.deleteName(count: library?.summaries.count ?? 1)) { library?.delete() }
             .keyboardShortcut(.deleteClip)
             .disabled(library == nil)
     }

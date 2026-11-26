@@ -102,7 +102,7 @@ struct ContentView: View {
             if UserDefaults.standard.bool(forKey: "SCOpenSettings") { openSettings() }
         }
         .onChange(of: library.summaries.first?.clip.id) { _, id in
-            if UserDefaults.standard.bool(forKey: "SCOpenLibrary"), library.selectedClipID == nil {
+            if UserDefaults.standard.bool(forKey: "SCOpenLibrary"), library.selection.isEmpty {
                 library.selectedClipID = id
             }
             if let first = library.summaries.first { debugSnapshotDetail(first) }

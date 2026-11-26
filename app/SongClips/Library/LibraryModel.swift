@@ -46,7 +46,12 @@ final class LibraryModel: UndoRegistering {
     private(set) var errorMessage: String?
     var filter: LibraryFilter = .all
     var searchText = ""
-    var selectedClipID: Int64?
+    /// The selected clips (issue #68). Click, ⌘-click, ⇧-click and the arrow keys change it.
+    var selection: Set<Int64> = []
+    /// The clip where a ⇧-click or ⇧-arrow selection starts.
+    var anchorID: Int64?
+    /// The clip that the arrow keys move from: the last clip that was clicked or reached.
+    var cursorID: Int64?
 
     private let database: AppDatabase
     /// Runs the direct posts. The Share screen uses the same center.
@@ -72,8 +77,24 @@ final class LibraryModel: UndoRegistering {
         summaries.filter { filter.includes($0) && $0.matches(search: searchText) }
     }
 
+    /// The one selected clip. Nil when no clip or more than one clip is selected.
+    var selectedClipID: Int64? {
+        get { selection.count == 1 ? selection.first : nil }
+        set {
+            selection = newValue.map { [$0] } ?? []
+            anchorID = newValue
+            cursorID = newValue
+        }
+    }
+
     var selected: ClipSummary? {
-        summaries.first { $0.clip.id == selectedClipID }
+        guard let id = selectedClipID else { return nil }
+        return summaries.first { $0.clip.id == id }
+    }
+
+    /// The selected clips, in the order of the library.
+    var selectedSummaries: [ClipSummary] {
+        summaries.filter { $0.clip.id.map(selection.contains) ?? false }
     }
 
     func count(for filter: LibraryFilter) -> Int {
@@ -85,9 +106,8 @@ final class LibraryModel: UndoRegistering {
         do {
             for try await summaries in database.observeClipSummaries() {
                 self.summaries = summaries
-                if let id = selectedClipID, !summaries.contains(where: { $0.clip.id == id }) {
-                    selectedClipID = nil
-                }
+                let ids = Set(summaries.compactMap(\.clip.id))
+                if !selection.isSubset(of: ids) { selection.formIntersection(ids) }
             }
         } catch {
             errorMessage = "The library could not be read: \(error.localizedDescription)"
@@ -108,9 +128,40 @@ final class LibraryModel: UndoRegistering {
         for item in items { try? FileManager.default.trashItem(at: item, resultingItemURL: nil) }
     }
 
-    /// Deletes the clip records. Its folder goes to the holding folder, so Undo can put it back.
-    func delete(_ summary: ClipSummary) {
-        guard let id = summary.clip.id else { return }
+    /// A deleted clip that Undo can put back: its records, and its folder in the holding folder.
+    struct DeletedClip {
+        var summary: ClipSummary
+        /// Nil when the clip had no folder.
+        var held: URL?
+    }
+
+    /// "Delete Clip" or "Delete 3 Clips", for the menus and Edit › Undo.
+    static func deleteName(count: Int) -> String {
+        count == 1 ? "Delete Clip" : "Delete \(count) Clips"
+    }
+
+    func delete(_ summary: ClipSummary) { delete([summary]) }
+
+    /// Deletes the clip records. The folders go to the holding folder, so one Undo puts all the
+    /// clips back.
+    func delete(_ list: [ClipSummary]) {
+        let deleted = list.compactMap(deleteOne)
+        guard !deleted.isEmpty else { return }
+        guard let undoManager else {
+            // No Undo: the files go to the Trash now.
+            for clip in deleted { clip.held.map(trashHeld) }
+            return
+        }
+        let name = Self.deleteName(count: deleted.count)
+        undoManager.registerUndo(withTarget: self) { $0.restore(deleted) }
+        undoManager.setActionName(name)
+        let what = deleted.count == 1 ? "“\(deleted[0].summary.song.title)” is deleted" : "\(deleted.count) clips are deleted"
+        notice = Notice(text: "\(what). Choose Edit › Undo \(name) (⌘Z) to get \(deleted.count == 1 ? "it" : "them") back.",
+                        systemImage: "trash")
+    }
+
+    private func deleteOne(_ summary: ClipSummary) -> DeletedClip? {
+        guard let id = summary.clip.id else { return nil }
         let folder = filesRoot.appending(path: summary.clip.folderPath)
         let held = Self.holdingFolder(in: filesRoot).appending(path: summary.clip.uuid, directoryHint: .isDirectory)
         let hasFiles = FileManager.default.fileExists(atPath: folder.path)
@@ -127,47 +178,41 @@ final class LibraryModel: UndoRegistering {
                 throw error
             }
         } catch {
-            errorMessage = "The clip could not be deleted: \(error.localizedDescription)"
-            return
+            errorMessage = "“\(summary.song.title)” could not be deleted: \(error.localizedDescription)"
+            return nil
         }
         if hasFiles { heldFolders.insert(held) }
-        if selectedClipID == id { selectedClipID = nil }
+        selection.remove(id)
         summaries.removeAll { $0.clip.id == id }
-        guard let undoManager else {
-            // No Undo: the files go to the Trash now.
-            if hasFiles { trashHeld(held) }
-            return
-        }
-        undoManager.registerUndo(withTarget: self) { model in
-            model.restore(summary, from: hasFiles ? held : nil)
-        }
-        undoManager.setActionName("Delete Clip")
-        notice = Notice(text: "“\(summary.song.title)” is deleted. Choose Edit › Undo Delete Clip (⌘Z) to get it back.",
-                        systemImage: "trash")
+        return DeletedClip(summary: summary, held: hasFiles ? held : nil)
     }
 
-    /// Puts a deleted clip back: its records with the same IDs, and its files.
-    func restore(_ summary: ClipSummary, from held: URL?) {
-        let folder = filesRoot.appending(path: summary.clip.folderPath)
-        do {
-            if let held {
-                try FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try FileManager.default.moveItem(at: held, to: folder)
-                heldFolders.remove(held)
+    /// Puts deleted clips back: their records with the same IDs, and their files. They are selected.
+    func restore(_ deleted: [DeletedClip]) {
+        var restored: [ClipSummary] = []
+        for clip in deleted {
+            let summary = clip.summary
+            let folder = filesRoot.appending(path: summary.clip.folderPath)
+            do {
+                if let held = clip.held {
+                    try FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try FileManager.default.moveItem(at: held, to: folder)
+                    heldFolders.remove(held)
+                }
+                _ = try database.insertClip(summary.clip, renders: summary.renders, posts: summary.posts)
+            } catch {
+                errorMessage = "“\(summary.song.title)” could not be put back: \(error.localizedDescription)"
+                continue
             }
-            _ = try database.insertClip(summary.clip, renders: summary.renders, posts: summary.posts)
-        } catch {
-            errorMessage = "The clip could not be put back: \(error.localizedDescription)"
-            return
+            restored.append(summary)
+            if !summaries.contains(where: { $0.clip.id == summary.clip.id }) { summaries.append(summary) }
         }
-        if !summaries.contains(where: { $0.clip.id == summary.clip.id }) {
-            summaries.append(summary)
-            summaries.sort { $0.clip.createdAt > $1.clip.createdAt }
-        }
-        selectedClipID = summary.clip.id
+        guard !restored.isEmpty else { return }
+        summaries.sort { $0.clip.createdAt > $1.clip.createdAt }
+        selection = Set(restored.compactMap(\.clip.id))
         if notice?.systemImage == "trash" { notice = nil }
-        undoManager?.registerUndo(withTarget: self) { $0.delete(summary) }
-        undoManager?.setActionName("Delete Clip")
+        undoManager?.registerUndo(withTarget: self) { $0.delete(restored) }
+        undoManager?.setActionName(Self.deleteName(count: restored.count))
     }
 
     /// Undo cannot put the deleted clips back any more, so their files go to the Trash.

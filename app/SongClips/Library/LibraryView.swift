@@ -1,4 +1,5 @@
 import AVKit
+import QuickLook
 import SwiftUI
 
 /// Screen 6: every clip, with filters, search and a detail panel.
@@ -11,6 +12,13 @@ struct LibraryView: View {
     /// The Share screen or the Make screen, in a sheet.
     @State private var sheet: LibrarySheet?
     @State private var didOpenShareForTest = false
+    /// The video that Quick Look shows. Nil when Quick Look is closed.
+    @State private var previewURL: URL?
+    @FocusState private var gridFocused: Bool
+    @State private var gridWidth: CGFloat = 800
+    /// The letters typed for type-to-select, and when the last one came.
+    @State private var typed = ""
+    @State private var typedAt = Date.distantPast
     @Environment(\.appDatabase) private var database
 
     private let columns = [GridItem(.adaptive(minimum: 170, maximum: 230), spacing: 18)]
@@ -29,11 +37,11 @@ struct LibraryView: View {
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search the library")
         .toolbar {
             ToolbarItem {
-                if let selected = model.selected {
-                    ClipShareLink(summary: selected) {
+                if !ClipSharing.videoURLs(of: model.selectedSummaries).isEmpty {
+                    ClipsShareLink(summaries: model.selectedSummaries) {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
-                    .help("Share the selected clip")
+                    .help(model.selection.count > 1 ? "Share the selected clips" : "Share the selected clip")
                 } else {
                     Button {} label: { Label("Share", systemImage: "square.and.arrow.up") }
                         .disabled(true)
@@ -66,6 +74,8 @@ struct LibraryView: View {
                                    onMakeAgain: { format in makeAgain(summary, in: format) },
                                    onDelete: { model.delete(summary) })
                         .id(summary.clip.id)
+                } else if model.selection.count > 1 {
+                    MultipleClipsView(summaries: model.selectedSummaries, actions: libraryActions)
                 } else {
                     ContentUnavailableView("No clip selected", systemImage: "film",
                                            description: Text("Select a clip to see how it was made."))
@@ -74,15 +84,22 @@ struct LibraryView: View {
             .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
         }
         .sheet(item: $sheet) { sheetContent($0) }
-        .focusedSceneValue(\.libraryActions, model.selected.map { summary in
-            LibraryActions(summary: summary,
-                           postToSites: { summary.clip.id.map { sheet = .share($0) } },
-                           makeAgain: { makeAgain(summary, in: $0) },
-                           saveToPhotos: { Task { await model.saveToPhotos(summary) } },
-                           showInFinder: { reveal(summary) },
-                           delete: { model.delete(summary) })
-        })
+        .focusedSceneValue(\.libraryActions, libraryActions)
+        .quickLookPreview($previewURL, in: ClipSharing.videoURLs(of: model.selectedSummaries))
         #if DEBUG
+        .task(id: model.summaries.count) {
+            // Test hooks: -SCSelectCount 3 selects the first three clips. -SCQuickLook YES then
+            // opens Quick Look.
+            let count = UserDefaults.standard.integer(forKey: "SCSelectCount")
+            guard count > 0, model.visibleIDs.count >= count, model.selection.count != count else { return }
+            try? await Task.sleep(for: .seconds(1))
+            model.click(model.visibleIDs[0])
+            model.click(model.visibleIDs[count - 1], extending: true)
+            if UserDefaults.standard.bool(forKey: "SCQuickLook") {
+                try? await Task.sleep(for: .seconds(1))
+                toggleQuickLook()
+            }
+        }
         .task(id: model.selected?.clip.id) {
             // Test hook: -SCOpenShare YES opens the Share screen for the selected clip.
             guard UserDefaults.standard.bool(forKey: "SCOpenShare"), !didOpenShareForTest,
@@ -140,25 +157,130 @@ struct LibraryView: View {
         .labelsHidden()
     }
 
+    /// The number of columns of the grid, for the up and down arrow keys. It follows the rule
+    /// of the adaptive grid: as many columns of 170 points as fit, with 18 points between them.
+    private var columnCount: Int {
+        max(1, Int((gridWidth - 40 + 18) / (170 + 18)))
+    }
+
     private var grid: some View {
+        ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 22) {
                     ForEach(model.visible, id: \.clip.id) { summary in
-                        ClipCard(summary: summary, isSelected: summary.clip.id == model.selectedClipID,
-                                 isPosting: model.posting.isWorking(clipId: summary.clip.id ?? -1))
-                            .onTapGesture(count: 2) { reveal(summary) }
-                            .onTapGesture { model.selectedClipID = summary.clip.id }
-                            .contextMenu { menu(for: summary) }
+                        let id = summary.clip.id ?? -1
+                        ClipCard(summary: summary, isSelected: model.selection.contains(id),
+                                 isPosting: model.posting.isWorking(clipId: id))
+                            .id(id)
+                            .onTapGesture(count: 2) {
+                                model.selectedClipID = id
+                                ClipSharing.open(ClipSharing.videoURLs(of: [summary]))
+                            }
+                            .onTapGesture {
+                                let flags = NSEvent.modifierFlags
+                                model.click(id, toggling: flags.contains(.command), extending: flags.contains(.shift))
+                                gridFocused = true
+                            }
+                            .onDrag {
+                                ClipSharing.dragItem(for: summary, allFiles: NSEvent.modifierFlags.contains(.option))
+                            }
+                            .contextMenu {
+                                if model.selection.count > 1, model.selection.contains(id) {
+                                    MultipleClipsMenu(summaries: model.selectedSummaries, actions: libraryActions)
+                                } else {
+                                    menu(for: summary)
+                                }
+                            }
                     }
                 }
                 .padding(20)
             }
             .background(Color(nsColor: .textBackgroundColor))
-            .onTapGesture { model.selectedClipID = nil }
+            .onTapGesture {
+                model.selection = []
+                gridFocused = true
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+            .focusable()
+            .focused($gridFocused)
+            .focusEffectDisabled()
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                let move: LibraryModel.Move = switch press.key {
+                case .leftArrow: .left
+                case .rightArrow: .right
+                case .upArrow: .up
+                default: .down
+                }
+                model.move(move, columns: columnCount, extending: press.modifiers.contains(.shift))
+                return .handled
+            }
+            .onKeyPress(.return) {
+                guard !model.selection.isEmpty else { return .ignored }
+                ClipSharing.open(ClipSharing.videoURLs(of: model.selectedSummaries))
+                return .handled
+            }
+            .onKeyPress(.space) {
+                toggleQuickLook()
+                return .handled
+            }
+            .onKeyPress(characters: .alphanumerics, phases: .down) { press in
+                if press.modifiers == .command, press.characters.lowercased() == "a" {
+                    model.selectAll()
+                    return .handled
+                }
+                guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+                // Letters typed less than a second apart make one word, as in Finder.
+                let now = Date()
+                typed = now.timeIntervalSince(typedAt) < 1 ? typed + press.characters : press.characters
+                typedAt = now
+                model.typeSelect(typed)
+                return .handled
+            }
+            .onChange(of: model.cursorID) { _, id in
+                guard let id else { return }
+                withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
+            }
+            .onAppear { gridFocused = true }
+        }
     }
 
+    /// Opens Quick Look on the first selected video, or closes it.
+    private func toggleQuickLook() {
+        if previewURL != nil {
+            previewURL = nil
+        } else {
+            previewURL = ClipSharing.videoURLs(of: model.selectedSummaries).first
+        }
+    }
+
+    /// The actions for the selected clips, for the menu bar, the context menu and the detail panel.
+    private var libraryActions: LibraryActions? {
+        let summaries = model.selectedSummaries
+        guard !summaries.isEmpty else { return nil }
+        let single = summaries.count == 1 ? summaries[0] : nil
+        return LibraryActions(
+            summaries: summaries,
+            postToSites: { single?.clip.id.map { sheet = .share($0) } },
+            makeAgain: { format in single.map { makeAgain($0, in: format) } },
+            saveToPhotos: { Task { for summary in summaries { await model.saveToPhotos(summary) } } },
+            showInFinder: { reveal(summaries) },
+            open: { ClipSharing.open(ClipSharing.videoURLs(of: summaries)) },
+            quickLook: toggleQuickLook,
+            delete: { model.delete(summaries) })
+    }
+
+    /// The actions of the Library menu for one clip, and the share actions.
     @ViewBuilder
     private func menu(for summary: ClipSummary) -> some View {
+        Button("Open Video") { ClipSharing.open(ClipSharing.videoURLs(of: [summary])) }
+            .disabled(ClipSharing.videoURL(of: summary) == nil)
+        Button("Quick Look") {
+            model.selectedClipID = summary.clip.id
+            previewURL = ClipSharing.videoURL(of: summary)
+        }
+        .disabled(ClipSharing.videoURL(of: summary) == nil)
+        Divider()
+        Button("Post to Sites…") { summary.clip.id.map { sheet = .share($0) } }
         ClipShareMenuItems(summary: summary)
         Divider()
         Button("Save to Photos") { Task { await model.saveToPhotos(summary) } }
@@ -169,7 +291,7 @@ struct LibraryView: View {
             }
         }
         if let caption = summary.clip.caption, !caption.isEmpty {
-            Button("Copy the links post") { copy(caption) }
+            Button("Copy the Links Post") { copy(caption) }
         }
         MakeAgainMenu(summary: summary) { format in makeAgain(summary, in: format) }
         Divider()
@@ -227,10 +349,12 @@ struct LibraryView: View {
         sheet = .makeAgain(draft, style, startsNow: format != nil)
     }
 
-    private func reveal(_ summary: ClipSummary) {
-        let file = summary.render(.video).map { AppInfo.fileURL(forLibraryPath: $0.path) }
-            ?? AppInfo.fileURL(forLibraryPath: summary.clip.folderPath)
-        NSWorkspace.shared.activateFileViewerSelecting([file])
+    private func reveal(_ summaries: [ClipSummary]) {
+        let files = summaries.map { summary in
+            summary.render(.video).map { AppInfo.fileURL(forLibraryPath: $0.path) }
+                ?? AppInfo.fileURL(forLibraryPath: summary.clip.folderPath)
+        }
+        ClipSharing.showInFinder(files)
     }
 }
 
@@ -268,6 +392,74 @@ struct MakeAgainMenu: View {
         .help(ClipDraft(remaking: summary) == nil
               ? "This clip has no source video, so the app cannot cut the audio again."
               : "Make a new clip from the same part of the song, in another size or style")
+    }
+}
+
+/// The detail panel when more than one clip is selected (issue #68).
+private struct MultipleClipsView: View {
+    var summaries: [ClipSummary]
+    var actions: LibraryActions?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(summaries.prefix(9), id: \.clip.id) { summary in
+                        ClipCover(summary: summary)
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(summaries.count) Clips Selected").font(.title3.bold())
+                    Text(summaries.map(\.song.title).joined(separator: ", "))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    ClipsShareLink(summaries: summaries) {
+                        Label("Share…", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        ClipSharing.copyFiles(ClipSharing.videoURLs(of: summaries))
+                    } label: {
+                        Label("Copy Videos", systemImage: "doc.on.doc")
+                    }
+                    Button { actions?.saveToPhotos() } label: {
+                        Label("Save to Photos", systemImage: "photo.on.rectangle.angled")
+                    }
+                    Button { actions?.showInFinder() } label: {
+                        Label("Show in Finder", systemImage: "folder")
+                    }
+                    Button(role: .destructive) { actions?.delete() } label: {
+                        Label(LibraryModel.deleteName(count: summaries.count), systemImage: "trash")
+                    }
+                }
+                Text("Post to Sites and Make Again work on one clip at a time.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(16)
+        }
+    }
+}
+
+/// The context menu when more than one clip is selected.
+private struct MultipleClipsMenu: View {
+    var summaries: [ClipSummary]
+    var actions: LibraryActions?
+
+    var body: some View {
+        Button("Open \(summaries.count) Videos") { actions?.open() }
+        Button("Quick Look") { actions?.quickLook() }
+        Divider()
+        ClipsShareLink(summaries: summaries) { Text("Share") }
+        Button("Copy Videos") { ClipSharing.copyFiles(ClipSharing.videoURLs(of: summaries)) }
+        Button("Show in Finder") { actions?.showInFinder() }
+        Divider()
+        Button("Save to Photos") { actions?.saveToPhotos() }
+        Divider()
+        Button(LibraryModel.deleteName(count: summaries.count), role: .destructive) { actions?.delete() }
     }
 }
 

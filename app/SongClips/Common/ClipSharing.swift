@@ -11,12 +11,71 @@ enum ClipSharing {
     /// Puts the file on the pasteboard, so Paste in Finder, Messages or Mail adds the video.
     @discardableResult
     static func copyFile(_ url: URL, to pasteboard: NSPasteboard = .general) -> Bool {
+        copyFiles([url], to: pasteboard)
+    }
+
+    @discardableResult
+    static func copyFiles(_ urls: [URL], to pasteboard: NSPasteboard = .general) -> Bool {
         pasteboard.clearContents()
-        return pasteboard.writeObjects([url as NSURL])
+        return pasteboard.writeObjects(urls.map { $0 as NSURL })
     }
 
     static func showInFinder(_ url: URL) {
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+        showInFinder([url])
+    }
+
+    static func showInFinder(_ urls: [URL]) {
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
+    }
+
+    /// Opens the videos in the app for videos, normally QuickTime Player.
+    static func open(_ urls: [URL]) {
+        for url in urls { NSWorkspace.shared.open(url) }
+    }
+
+    /// The video files of the clips that have one.
+    static func videoURLs(of summaries: [ClipSummary]) -> [URL] {
+        summaries.compactMap(videoURL(of:))
+    }
+
+    // MARK: Drag out (issue #68)
+
+    /// The item for a drag of the clip to Finder, Messages, Mail or another app: the video file.
+    /// With `allFiles`, a folder with the video, the cover and the links file, named for the song.
+    static func dragItem(for summary: ClipSummary, allFiles: Bool) -> NSItemProvider {
+        if !allFiles, let video = videoURL(of: summary) {
+            return NSItemProvider(contentsOf: video) ?? NSItemProvider()
+        }
+        let folder = AppInfo.fileURL(forLibraryPath: summary.clip.folderPath)
+        guard let named = try? namedCopy(of: folder, name: folderName(for: summary)) else {
+            return NSItemProvider(contentsOf: folder) ?? NSItemProvider()
+        }
+        return NSItemProvider(contentsOf: named) ?? NSItemProvider()
+    }
+
+    /// "Artist – Song", without the characters that a file name cannot have.
+    static func folderName(for summary: ClipSummary) -> String {
+        let name = "\(summary.song.artist) – \(summary.song.title)"
+        return name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+    }
+
+    /// A folder with the files of `folder` under a readable name, in the temporary folder. The
+    /// files are hard links, so the folder uses no more disk space.
+    static func namedCopy(of folder: URL, name: String,
+                          in base: URL = FileManager.default.temporaryDirectory.appending(path: "Drag", directoryHint: .isDirectory)) throws -> URL {
+        let fm = FileManager.default
+        let target = base.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+            .appending(path: name, directoryHint: .isDirectory)
+        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        for file in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+            let link = target.appending(path: file.lastPathComponent)
+            do {
+                try fm.linkItem(at: file, to: link)
+            } catch {
+                try fm.copyItem(at: file, to: link)
+            }
+        }
+        return target
     }
 
     /// False when AirDrop is not available on this Mac, or cannot send this file.
@@ -27,6 +86,25 @@ enum ClipSharing {
     /// Opens the AirDrop window for the file.
     static func airDrop(_ url: URL) {
         NSSharingService(named: .sendViaAirDrop)?.perform(withItems: [url])
+    }
+}
+
+/// The system share menu for the videos of several clips.
+struct ClipsShareLink<Label: View>: View {
+    var summaries: [ClipSummary]
+    @ViewBuilder var label: () -> Label
+
+    var body: some View {
+        let urls = ClipSharing.videoURLs(of: summaries)
+        if urls.count == 1, let summary = summaries.first(where: { ClipSharing.videoURL(of: $0) != nil }) {
+            ClipShareLink(summary: summary, label: label)
+        } else if !urls.isEmpty {
+            ShareLink(items: urls) { url in
+                SharePreview(url.deletingPathExtension().lastPathComponent, image: Image(systemName: "music.note"))
+            } label: {
+                label()
+            }
+        }
     }
 }
 
