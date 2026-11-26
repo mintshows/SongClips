@@ -6,7 +6,7 @@ struct SongClipsApp: App {
     private let database: Result<AppDatabase, Error> = Result { try AppDatabase.openShared() }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: AppInfo.mainWindowID) {
             Group {
                 switch database {
                 case .success(let db):
@@ -20,6 +20,7 @@ struct SongClipsApp: App {
         }
         .defaultSize(width: 1240, height: 800)
         .windowToolbarStyle(.unified)
+        .commands { AppCommands() }
 
         Settings {
             SettingsView()

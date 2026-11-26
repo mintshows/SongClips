@@ -75,6 +75,14 @@ struct LibraryView: View {
             .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
         }
         .sheet(item: $sheet) { sheetContent($0) }
+        .focusedSceneValue(\.libraryActions, model.selected.map { summary in
+            LibraryActions(summary: summary,
+                           postToSites: { summary.clip.id.map { sheet = .share($0) } },
+                           makeAgain: { makeAgain(summary, in: $0) },
+                           saveToPhotos: { Task { await model.saveToPhotos(summary) } },
+                           showInFinder: { reveal(summary) },
+                           delete: { pendingDelete = summary })
+        })
         #if DEBUG
         .task(id: model.selected?.clip.id) {
             // Test hook: -SCOpenShare YES opens the Share screen for the selected clip.
