@@ -116,7 +116,7 @@ struct ShareView: View {
                     .accessibilityLabel("Caption")
                 if model.draft.caption.isEmpty {
                     Text("Say something about the song")
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Color(nsColor: .placeholderTextColor))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
                         .allowsHitTesting(false)
@@ -203,13 +203,16 @@ struct ShareView: View {
         let scope = model.scope
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(scope.summary)
-                    .foregroundStyle(scope.tooLong.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                if scope.tooLong.isEmpty {
+                    Text(scope.summary).foregroundStyle(.secondary)
+                } else {
+                    ErrorText(scope.summary)
+                }
                 if let message = model.message {
                     Text(message).font(.callout).foregroundStyle(.secondary)
                 }
                 if let error = model.errorMessage {
-                    Text(error).font(.callout).foregroundStyle(.orange)
+                    ErrorText(error).font(.callout)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -309,7 +312,7 @@ private struct SiteRow: View {
     /// site gets the clip. The text is secondary. Only the symbol has a color.
     @ViewBuilder private var detail: some View {
         if let status = model.summary?.postStatus(on: site) {
-            PostStatusLabel(status: status, site: site, tintsTitle: false)
+            PostStatusLabel(status: status, site: site, primaryTitle: false)
                 .font(.caption)
         } else if model.opened.contains(site) {
             Text("Opened in a browser").font(.caption).foregroundStyle(.secondary)

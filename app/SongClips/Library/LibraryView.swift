@@ -550,7 +550,7 @@ private struct RenderingCard: View {
                 Text(job.artist).foregroundStyle(.secondary).lineLimit(1)
                 HStack(spacing: 6) {
                     if job.errorMessage != nil {
-                        Text("Not made").foregroundStyle(.orange)
+                        ErrorText("Not made")
                         Button("Try Again") { queue.tryAgain(job) }
                             .buttonStyle(.link)
                     } else {
@@ -623,7 +623,6 @@ struct PostStateLabel: View {
             Circle().fill(color).frame(width: 7, height: 7)
             Text(isPosting ? "Posting…" : summary.postStateText)
             Text("· \(summary.clip.createdAt.formatted(.relative(presentation: .named)))")
-                .foregroundStyle(.tertiary)
         }
         .foregroundStyle(.secondary)
     }

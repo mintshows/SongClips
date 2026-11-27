@@ -412,15 +412,25 @@ private struct TemplateTile: View {
         Button(action: action) {
             VStack(spacing: 6) {
                 ClipFramePreview(content: content, style: tileStyle, height: 110)
+                // The name is easy to read on each tile. The border and the check mark show the selection.
                 Text(layout.label)
                     .font(.callout)
-                    .foregroundStyle(selected ? .primary : .secondary)
             }
             .padding(8)
             .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Color.accentColor.opacity(0.15) : Color.clear))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.3),
                                                                      lineWidth: selected ? 2 : 1))
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.title3)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, Color.accentColor)
+                        .padding(4)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
