@@ -58,7 +58,7 @@ struct LyricsSheet: View {
         text.trimmingCharacters(in: .whitespacesAndNewlines) == saved.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Why Look Up Again asks first: the lookup replaces text that the user wrote.
+    /// Why Look Up Lyrics Again asks first: the lookup replaces text that the user wrote.
     enum LookUpWarning: Equatable {
         /// The text has changes that are not saved. They are lost.
         case unsavedChanges
@@ -73,7 +73,7 @@ struct LyricsSheet: View {
         }
     }
 
-    /// The warning for Look Up Again. Nil when the text has no edits, so the lookup runs at once.
+    /// The warning for Look Up Lyrics Again. Nil when the text has no edits, so the lookup runs at once.
     static func lookUpWarning(text: String, saved: SongLyrics?) -> LookUpWarning? {
         if !isSame(text, saved?.editableText ?? "") { return .unsavedChanges }
         if saved?.isEdited == true { return .editedLyrics }
@@ -141,7 +141,7 @@ struct LyricsSheet: View {
                     replaceWarning = Self.lookUpWarning(text: currentText, saved: model.lyrics)
                     if replaceWarning == nil { lookUp() }
                 } label: {
-                    Label("Look Up Again", systemImage: "arrow.clockwise")
+                    Label("Look Up Lyrics Again…", systemImage: "arrow.clockwise")
                 }
                 .disabled(isSearching)
                 .help("Gets the lyrics from LRCLIB again.")
