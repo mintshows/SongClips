@@ -373,9 +373,14 @@ private struct EditorClipView: View {
                 }
                 ProgressView(value: progress)
                     .progressViewStyle(.linear)
-                Text("This happens once per song. The app keeps the audio for later clips. You can choose the look now.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    // What waits for the download (S08).
+                    Text("Clip timing and Make Clip work when the download is done.")
+                    Text("This happens once per song. The app keeps the audio for later clips. You can choose the look now.")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             case .stopped:
                 HStack(alignment: .firstTextBaseline) {
                     Label("The download is stopped.", systemImage: "stop.circle")
