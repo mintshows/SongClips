@@ -191,7 +191,6 @@ struct EditorView: View {
                     .labelStyle(.titleAndIcon)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.brand)
             .disabled(makeBlocker != nil)
             .help(makeBlocker ?? "Make the video. It renders in the background, and you can start the next clip at once (⌘↩)")
         }

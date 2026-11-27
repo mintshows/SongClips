@@ -114,7 +114,6 @@ struct MakeView: View {
                 Label("Make the clip", systemImage: "film")
             }
             .buttonStyle(.borderedProminent)
-            .tint(.brand)
             .controlSize(.large)
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(queue == nil)

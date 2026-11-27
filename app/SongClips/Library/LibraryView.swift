@@ -143,7 +143,6 @@ struct LibraryView: View {
             } actions: {
                 Button("Make a Clip", action: onNewClip)
                     .buttonStyle(.borderedProminent)
-                    .tint(.brand)
             }
         } else {
             if model.visible.isEmpty && renderingJobs.isEmpty {
