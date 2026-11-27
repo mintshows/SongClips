@@ -41,10 +41,13 @@ struct ShareView: View {
     @AppStorage(BlueskyLogin.handleKey) private var blueskyHandle = ""
     @AppStorage(MastodonLogin.accountKey) private var mastodonAccount = ""
     @State private var confirmsPost = false
+    /// Closes the screen. Nil shows no Done button.
+    private let onDone: (() -> Void)?
 
     /// `posting` is the center of the app, so the Library shows the posts that go out from here.
-    init(clipId: Int64, database: AppDatabase, posting: PostingCenter? = nil) {
+    init(clipId: Int64, database: AppDatabase, posting: PostingCenter? = nil, onDone: (() -> Void)? = nil) {
         _model = State(initialValue: ShareModel(clipId: clipId, database: database, posting: posting))
+        self.onDone = onDone
     }
 
     var body: some View {
@@ -73,6 +76,18 @@ struct ShareView: View {
             } else {
                 ContentUnavailableView("The clip is not in the library", systemImage: "film",
                                        description: Text("It was deleted."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let onDone {
+                    Divider()
+                    HStack {
+                        Spacer()
+                        Button("Done", action: onDone)
+                            .controlSize(.large)
+                            .keyboardShortcut(.cancelAction)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                }
             }
         }
         .navigationTitle("Post to Sites")
@@ -183,11 +198,13 @@ struct ShareView: View {
 
     // MARK: Footer
 
+    /// One footer for the screen. The main button acts on each checked site that has no post yet.
     private var footer: some View {
-        HStack(spacing: 12) {
+        let scope = model.scope
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.plan)
-                    .foregroundStyle(model.sitesToPost.contains(where: model.isTooLong(on:)) ? .orange : .secondary)
+                Text(scope.summary)
+                    .foregroundStyle(scope.tooLong.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
                 if let message = model.message {
                     Text(message).font(.callout).foregroundStyle(.secondary)
                 }
@@ -196,6 +213,7 @@ struct ShareView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
             Button {
                 model.copyText()
                 model.message = "The text is copied."
@@ -203,53 +221,56 @@ struct ShareView: View {
                 Label("Copy Text", systemImage: "doc.on.doc")
             }
             .controlSize(.large)
+            .help("Copy the caption and the links")
+            if let onDone {
+                Button("Done", action: onDone)
+                    .controlSize(.large)
+                    .keyboardShortcut(.cancelAction)
+            }
             Button {
-                if model.directSites.isEmpty {
-                    model.openSelected(inApp: openBrowserTab)
-                } else {
+                if scope.needsConfirmation {
                     confirmsPost = true
+                } else {
+                    Task { await model.postToCheckedSites(inApp: openBrowserTab) }
                 }
             } label: {
-                Label(mainTitle, systemImage: model.directSites.isEmpty ? "safari" : "paperplane.fill")
+                Label(scope.title, systemImage: scope.systemImage)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(model.sitesToPost.isEmpty || model.isPosting || model.directSites.contains(where: model.isTooLong(on:)))
+            .disabled(!scope.canRun || model.isPosting)
+            // Return makes a new line in the caption, so the main button uses Command-Return.
             .keyboardShortcut(.return, modifiers: .command)
-            .confirmationDialog(confirmTitle, isPresented: $confirmsPost) {
+            .help(scope.summary)
+            .confirmationDialog(confirmTitle(scope), isPresented: $confirmsPost) {
                 Button("Post") {
-                    model.openSelected(inApp: openBrowserTab)
-                    Task { await model.postSelected() }
+                    Task { await model.postToCheckedSites(inApp: openBrowserTab) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(confirmMessage)
+                Text(confirmMessage(scope))
             }
         }
     }
 
-    private var mainTitle: String {
-        let direct = model.directSites, browser = model.browserSites
-        let all = model.sitesToPost
-        if direct.isEmpty { return browser.count == 1 ? "Open \(browser[0].name)" : "Open \(browser.count) Sites" }
-        if browser.isEmpty { return direct.count == 1 ? "Post to \(direct[0].name)" : "Post to \(direct.count) Sites" }
-        return "Post and Open \(all.count) Sites"
+    private func confirmTitle(_ scope: PostScope) -> String {
+        "Post to \(PostScope.names(scope.direct)) now?"
     }
 
-    private var confirmTitle: String {
-        "Post to " + ListFormatter.localizedString(byJoining: model.directSites.map(\.name)) + " now?"
-    }
-
-    private var confirmMessage: String {
-        let accounts = model.directSites.compactMap { model.accountNames[$0] }
-        let what = model.directSites.contains { model.replyText(on: $0) != nil }
+    private func confirmMessage(_ scope: PostScope) -> String {
+        let accounts = scope.direct.compactMap { model.accountNames[$0] }
+        let what = scope.withReply
             ? "The clip and a reply with the links go out as public posts"
             : "The clip goes out as a public post"
-        return "\(what) from \(ListFormatter.localizedString(byJoining: accounts)). You can delete them later on this screen."
+        var text = "\(what) from \(ListFormatter.localizedString(byJoining: accounts)). You can delete them later on this screen."
+        if !scope.browser.isEmpty {
+            text += " \(PostScope.names(scope.browser)) \(scope.browser.count == 1 ? "opens" : "open") in a browser."
+        }
+        return text
     }
 }
 
-/// One site: the checkbox, the character count, the post status and the actions.
+/// One site: the checkbox, the state of the post, the count, one next step and the menu.
 private struct SiteRow: View {
     var site: SocialSite
     @Bindable var model: ShareModel
@@ -264,21 +285,15 @@ private struct SiteRow: View {
                     SiteIcon(site: site)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(site.name).font(.body.weight(.semibold))
-                        Text(how).font(.caption).foregroundStyle(.secondary)
+                        detail
                     }
                 }
             }
             .toggleStyle(.checkbox)
-            if site.supportsDirectPosting && !model.postsDirectly(site) {
-                Button("Log In…") { openSettings() }
-                    .buttonStyle(.link)
-                    .font(.caption)
-                    .help("Log in to \(site.name) in Settings, so the app posts the clip directly")
-            }
             Spacer(minLength: 8)
-            if site.showsCount { count }
-            status
-            actions
+            if site.showsCount && model.isSelected(site) && model.needsPost(on: site) { count }
+            nextStep
+            menu
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -287,6 +302,19 @@ private struct SiteRow: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This deletes the clip post and its reply on \(site.name). The clip stays in the library.")
+        }
+    }
+
+    /// The line under the site name: the state of the post when there is one, else how the
+    /// site gets the clip. The text is secondary. Only the symbol has a color.
+    @ViewBuilder private var detail: some View {
+        if let status = model.summary?.postStatus(on: site) {
+            PostStatusLabel(status: status, site: site, tintsTitle: false)
+                .font(.caption)
+        } else if model.opened.contains(site) {
+            Text("Opened in a browser").font(.caption).foregroundStyle(.secondary)
+        } else {
+            Text(how).font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -314,23 +342,33 @@ private struct SiteRow: View {
             .help(help)
     }
 
-    @ViewBuilder private var status: some View {
+    /// The step of a post that goes out now, else the one action for the state of the site.
+    @ViewBuilder private var nextStep: some View {
         if let step = model.working[site] {
             PostStepLabel(step: step)
-        } else if let status = model.summary?.postStatus(on: site) {
-            PostStatusLabel(status: status, site: site)
-                .font(.callout)
-        } else if model.opened.contains(site) {
-            Text("Opened").font(.callout).foregroundStyle(.secondary)
+        } else {
+            switch model.nextStep(on: site) {
+            case .logIn:
+                Button("Log In…") { openSettings() }
+                    .buttonStyle(.link)
+                    .font(.callout)
+                    .help("Log in to \(site.name) in Settings, so the app posts the clip directly")
+            case .markPosted:
+                Button("Mark as Posted") { model.markPosted(site) }
+                    .buttonStyle(.link)
+                    .font(.callout)
+                    .help("Record that the post is on \(site.name)")
+            case .viewPost(let link):
+                Link("View Post", destination: link).font(.callout)
+            case nil:
+                EmptyView()
+            }
         }
     }
 
-    @ViewBuilder private var actions: some View {
+    private var menu: some View {
         let post = model.post(on: site)
-        if let link = post?.url.flatMap(URL.init(string:)) {
-            Link("View Post", destination: link).font(.callout)
-        }
-        Menu {
+        return Menu {
             if model.postsDirectly(site) && model.needsPost(on: site) {
                 Button("Post to \(site.name) Now") { Task { await model.post(on: site) } }
                     .disabled(model.working[site] != nil || model.isTooLong(on: site))

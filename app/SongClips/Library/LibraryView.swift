@@ -371,12 +371,8 @@ struct LibrarySheetView: View {
             NavigationStack {
                 switch sheet {
                 case .share(let clipId):
-                    ShareView(clipId: clipId, database: database, posting: posting)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done", action: dismiss)
-                            }
-                        }
+                    // The Share screen has its own Done button in its footer.
+                    ShareView(clipId: clipId, database: database, posting: posting, onDone: dismiss)
                 case .makeAgain(let draft, let style):
                     MakeView(draft: draft, database: database, style: style, isRemake: true) { _ in dismiss() }
                         .toolbar {

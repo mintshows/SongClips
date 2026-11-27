@@ -139,14 +139,31 @@ final class ShareModel {
             : "\(site.name) opened. The text is copied: paste it, then drag the video into the post."
     }
 
+    /// What the main button does with the checked sites.
+    var scope: PostScope {
+        PostScope(checked: draft.sites, needsPost: needsPost(on:), postsDirectly: postsDirectly,
+                  isTooLong: isTooLong(on:), hasReply: { self.replyText(on: $0) != nil })
+    }
+
     /// The checked sites without a post. A failed or unfinished post counts as no post.
-    var sitesToPost: [SocialSite] { draft.sites.filter(needsPost(on:)) }
+    var sitesToPost: [SocialSite] { scope.sites }
 
     /// The checked sites without a post that get the clip directly.
-    var directSites: [SocialSite] { sitesToPost.filter(postsDirectly) }
+    var directSites: [SocialSite] { scope.direct }
 
     /// The checked sites without a post that open in a browser.
-    var browserSites: [SocialSite] { sitesToPost.filter { !postsDirectly($0) } }
+    var browserSites: [SocialSite] { scope.browser }
+
+    /// The one action of the site row now. Nil when the row needs no action.
+    func nextStep(on site: SocialSite) -> SiteNextStep? {
+        guard working[site] == nil else { return nil }
+        if needsPost(on: site) {
+            if site.supportsDirectPosting && !postsDirectly(site) && isSelected(site) { return .logIn }
+            if opened.contains(site) && !postsDirectly(site) { return .markPosted }
+            return nil
+        }
+        return post(on: site)?.url.flatMap(URL.init(string:)).map(SiteNextStep.viewPost)
+    }
 
     /// True when the site has no post of the clip yet. For a direct post, a missing reply also
     /// counts, so the reply can go out later.
@@ -181,6 +198,13 @@ final class ShareModel {
     // MARK: Direct posting
 
     var isPosting: Bool { !working.isEmpty }
+
+    /// The main button: opens each checked browser site, then posts to each checked direct site.
+    /// A checked site with a post already is left out.
+    func postToCheckedSites(inApp: OpenBrowserTabAction? = nil, pasteboard: NSPasteboard = .general) async {
+        openSelected(inApp: inApp, pasteboard: pasteboard)
+        await postSelected()
+    }
 
     /// Posts the clip to each checked site that gets it directly and has no post yet.
     /// The sites post at the same time. A site with a text that is too long is left out.
@@ -258,25 +282,5 @@ final class ShareModel {
     }
 
     /// The summary line in the footer.
-    var plan: String {
-        guard !draft.sites.isEmpty else { return "Check the sites to post to." }
-        let sites = sitesToPost
-        guard !sites.isEmpty else { return "The clip is posted on all checked sites." }
-        let tooLong = sites.filter(isTooLong(on:))
-        if !tooLong.isEmpty {
-            return "The text is too long for " + names(tooLong) + "."
-        }
-        var parts: [String] = []
-        let direct = directSites
-        if !direct.isEmpty {
-            let withReply = direct.contains { replyText(on: $0) != nil }
-            parts.append("Posts to \(names(direct))" + (withReply ? ": the clip, then a reply with the links." : "."))
-        }
-        if !browserSites.isEmpty { parts.append("Opens \(names(browserSites)).") }
-        return parts.joined(separator: " ")
-    }
-
-    private func names(_ sites: [SocialSite]) -> String {
-        ListFormatter.localizedString(byJoining: sites.map(\.name))
-    }
+    var plan: String { scope.summary }
 }
