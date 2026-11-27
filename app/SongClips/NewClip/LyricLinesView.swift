@@ -40,7 +40,7 @@ struct LyricLinesView: View {
             }
             Spacer()
             if lyrics.lyrics?.isSynced == true { timing }
-            Button("Edit Lyrics…", action: onEdit)
+            Button(Self.editTitle(lyrics.lyrics), action: onEdit)
                 .fixedSize()
                 .disabled(lyrics.phase == .searching || lyrics.phase == .idle)
         }
@@ -50,22 +50,27 @@ struct LyricLinesView: View {
     private var timing: some View {
         HStack(spacing: 6) {
             Text("Lyrics timing").foregroundStyle(.secondary).fixedSize()
-            Button("−0.5 s") { onNudge(-ClipModel.lyricsStep) }
+            Button("Earlier") { onNudge(-ClipModel.lyricsStep) }
                 .fixedSize()
-                .accessibilityLabel("Lyrics 0.5 seconds earlier")
+                .help("Moves all lyric lines 0.5 seconds earlier")
             Text(Self.offsetLabel(offset))
                 .monospacedDigit()
                 .frame(minWidth: 92)
                 .accessibilityLabel("Lyrics timing")
                 .accessibilityValue(Self.offsetLabel(offset))
-            Button("+0.5 s") { onNudge(ClipModel.lyricsStep) }
+            Button("Later") { onNudge(ClipModel.lyricsStep) }
                 .fixedSize()
-                .accessibilityLabel("Lyrics 0.5 seconds later")
+                .help("Moves all lyric lines 0.5 seconds later")
             if offset != 0 {
                 Button("Reset", action: onResetTiming).fixedSize()
             }
         }
         .help("Moves all lyric lines, when this video has a longer or shorter intro than the album version. The app keeps the timing for this video.")
+    }
+
+    /// "Add Lyrics…" when the song has no lyric text yet. Otherwise "Edit Lyrics…".
+    nonisolated static func editTitle(_ lyrics: SongLyrics?) -> String {
+        lyrics?.hasText == true ? "Edit Lyrics…" : "Add Lyrics…"
     }
 
     /// 0 -> "On time", 1 -> "1.0 s later", -0.5 -> "0.5 s earlier"
@@ -99,7 +104,8 @@ struct LyricLinesView: View {
         } else if lyrics.lyrics?.isInstrumental == true {
             note("LRCLIB lists this song as instrumental.", systemImage: "music.note")
         } else {
-            note("LRCLIB has no lyrics for this song. You can type or paste them in Edit Lyrics.", systemImage: "text.badge.xmark")
+            note("This clip renders without lyrics. LRCLIB has no lyrics for this song. You can type or paste them with Add Lyrics.",
+                 systemImage: "text.badge.xmark")
         }
     }
 
@@ -115,7 +121,8 @@ struct LyricLinesView: View {
         let firstInside = lines.first { $0.overlaps(start, end) }?.id
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 0) {
+                // Not lazy: a lazy stack does not always scroll to a line that it did not draw yet.
+                VStack(spacing: 0) {
                     ForEach(lines) { line in
                         row(line)
                     }
@@ -141,11 +148,16 @@ struct LyricLinesView: View {
             onSelect(line)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
+                // A mark at the leading edge for each line in the clip.
+                Capsule()
+                    .fill(inside ? Color.accentColor : .clear)
+                    .frame(width: 3, height: 14)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
                 Text(formatTenths(line.start))
                     .font(.callout)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .frame(width: 60, alignment: .trailing)
+                    .frame(width: 52, alignment: .trailing)
                 Text(line.text)
                     .fontWeight(playing ? .bold : .regular)
                     .foregroundStyle(inside ? .primary : .secondary)
