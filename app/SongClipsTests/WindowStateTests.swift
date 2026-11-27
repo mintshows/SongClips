@@ -57,4 +57,26 @@ struct WindowStateTests {
         #expect(unknown.range.upperBound > 0)
         #expect(unknown.elapsedText == "0:00")
     }
+
+    @Test func theScrubberMapsTheTrackToTheTime() {
+        // A track of 214 points with a 14 point thumb: the thumb center runs from 7 to 207.
+        #expect(Scrubber.value(atX: 7, width: 214, thumbSize: 14, range: 0...30) == 0)
+        #expect(Scrubber.value(atX: 107, width: 214, thumbSize: 14, range: 0...30) == 15)
+        #expect(Scrubber.value(atX: 207, width: 214, thumbSize: 14, range: 0...30) == 30)
+        #expect(Scrubber.value(atX: -40, width: 214, thumbSize: 14, range: 0...30) == 0, "A drag past the start gives the start")
+        #expect(Scrubber.value(atX: 500, width: 214, thumbSize: 14, range: 0...30) == 30, "A drag past the end gives the end")
+        #expect(Scrubber.value(atX: 10, width: 10, thumbSize: 14, range: 0...30) == 0, "A track with no room gives the start")
+
+        #expect(Scrubber.fraction(of: 7.5, in: 0...30) == 0.25)
+        #expect(Scrubber.fraction(of: 40, in: 0...30) == 1)
+        #expect(Scrubber.fraction(of: .nan, in: 0...30) == 0)
+    }
+
+    @Test func theArrowKeysMoveTheScrubberOneSecond() {
+        #expect(Scrubber.step(10, by: 1, in: 0...30) == 11)
+        #expect(Scrubber.step(10, by: -1, in: 0...30) == 9)
+        #expect(Scrubber.step(29.5, by: 1, in: 0...30) == 30, "The step stops at the end")
+        #expect(Scrubber.step(0.5, by: -1, in: 0...30) == 0, "The step stops at the start")
+        #expect(Scrubber.step(0, by: 1, in: 0...10) == 0.5, "A short clip moves in smaller steps")
+    }
 }
