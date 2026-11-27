@@ -119,12 +119,13 @@ struct FindView: View {
                     onNext(song, source)
                 }
             } label: {
-                Label(onCancel == nil ? "Use This Song" : "Use This Song Instead", systemImage: "arrow.right")
+                Label(onCancel == nil ? "Use This Audio" : "Use This Audio Instead", systemImage: "arrow.right")
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(model.selectedSong == nil || model.selectedSource == nil)
+            .help("Opens the clip editor with this song and this audio source (⌘↩)")
         }
     }
 }
@@ -180,7 +181,13 @@ private struct SourceRow: View {
                 Text(source.displayTitle).font(.headline).lineLimit(2)
                 Spacer(minLength: 8)
                 if source.best {
-                    Text("Best match").font(.caption.bold()).foregroundStyle(.orange)
+                    // The color is on the symbol only, so the text stays readable.
+                    Label {
+                        Text("Best match").foregroundStyle(.secondary)
+                    } icon: {
+                        Image(systemName: "star.fill").foregroundStyle(.orange)
+                    }
+                    .font(.caption.weight(.semibold))
                 }
                 if let url = URL(string: source.url) {
                     Link(destination: url) {
@@ -216,11 +223,12 @@ private struct BadgeView: View {
     }
 
     var body: some View {
+        // The text uses the label color. The tint of the capsule gives the kind of the badge.
         Text(badge.label)
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .foregroundStyle(color)
+            .foregroundStyle(.primary)
             .background(color.opacity(contrast == .increased ? 0.25 : 0.15), in: Capsule())
             // With Increase Contrast, a border shows the shape of the badge.
             .overlay(Capsule().strokeBorder(contrast == .increased ? color : .clear, lineWidth: 1))
