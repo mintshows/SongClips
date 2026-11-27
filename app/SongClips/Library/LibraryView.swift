@@ -94,7 +94,8 @@ struct LibraryView: View {
                     MultipleClipsView(summaries: model.selectedSummaries, actions: libraryActions)
                 } else {
                     ContentUnavailableView("No clip selected", systemImage: "film",
-                                           description: Text("Select a clip to see how it was made."))
+                                           description: Text("Select a clip to see how it was made.")
+                                               .foregroundStyle(.secondary))
                 }
             }
             .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
@@ -140,6 +141,7 @@ struct LibraryView: View {
                 Label("No clips yet", systemImage: "square.grid.2x2")
             } description: {
                 Text("The clips you make appear here.")
+                    .foregroundStyle(.secondary)
             } actions: {
                 Button("Make a Clip", action: onNewClip)
                     .buttonStyle(.borderedProminent)
