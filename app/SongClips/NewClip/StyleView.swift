@@ -336,7 +336,7 @@ struct LyricStylePicker: View {
                 }
             }
             if style.lyrics != .none && !hasLyrics {
-                Label("This part of the song has no synced lyrics. Use Edit Lyrics to add them.",
+                Label("This part of the song has no synced lyrics, so the clip renders without them. Add them in the Lyrics tab.",
                       systemImage: "info.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)

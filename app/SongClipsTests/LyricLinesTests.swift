@@ -42,6 +42,25 @@ struct LyricLinesTests {
         #expect(LyricLinesView.offsetLabel(-0.5) == "0.5 s earlier")
     }
 
+    @Test func theEmptyLaneSaysTheResultFirst() {
+        let none = SongLyrics(songId: 1, track: nil)
+        #expect(LyricLaneView.emptyText(phase: .searching, lyrics: nil).result == "Looking for lyrics…")
+        #expect(LyricLaneView.emptyText(phase: .searching, lyrics: nil).reason == nil)
+        let missing = LyricLaneView.emptyText(phase: .done, lyrics: none)
+        #expect(missing.result == "This clip renders without lyrics.")
+        #expect(missing.reason == "LRCLIB has no synced lyrics for this song.")
+        let plain = LyricLaneView.emptyText(phase: .done, lyrics: SongLyrics(songId: 1, editedText: "One\nTwo"))
+        #expect(plain.result == "This clip renders without lyrics.")
+        #expect(plain.reason == "These lyrics have no times.")
+        #expect(LyricLaneView.emptyText(phase: .failed("No network"), lyrics: nil).reason == "No network")
+    }
+
+    @Test func theLyricsButtonSaysAddWhenThereIsNoText() {
+        #expect(LyricLinesView.editTitle(nil) == "Add Lyrics…")
+        #expect(LyricLinesView.editTitle(SongLyrics(songId: 1, track: nil)) == "Add Lyrics…")
+        #expect(LyricLinesView.editTitle(SongLyrics(songId: 1, editedText: "[00:01.00]One")) == "Edit Lyrics…")
+    }
+
     private func source(in database: AppDatabase) throws -> (Song, Source) {
         let song = try database.saveSong(Song(artist: "Artist", title: "Song", durationSeconds: 200))
         let source = try database.saveSource(Source(songId: song.id!, youtubeId: "abc", url: "https://youtu.be/abc", title: "Video"))

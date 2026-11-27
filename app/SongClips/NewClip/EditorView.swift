@@ -595,10 +595,15 @@ struct LyricLaneView: View {
 
     var body: some View {
         if lines.isEmpty {
+            let text = Self.emptyText(phase: lyrics.phase, lyrics: lyrics.lyrics)
             HStack(spacing: 8) {
-                Text(emptyText).font(.caption).foregroundStyle(.secondary)
+                // The result for the clip first, then the reason.
+                Text(text.result).font(.caption)
+                if let reason = text.reason {
+                    Text(reason).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 if lyrics.phase != .searching && lyrics.phase != .idle {
-                    Button("Edit Lyrics…", action: editLyrics).controlSize(.small)
+                    Button(LyricLinesView.editTitle(lyrics.lyrics), action: editLyrics).controlSize(.small)
                 }
                 Spacer()
             }
@@ -610,11 +615,17 @@ struct LyricLaneView: View {
         }
     }
 
-    private var emptyText: String {
-        if lyrics.phase == .searching || lyrics.phase == .idle { return "Looking for lyrics…" }
-        if lyrics.lyrics?.hasText == true { return "These lyrics have no times." }
-        if lyrics.lyrics?.isInstrumental == true { return "LRCLIB lists this song as instrumental." }
-        return "No synced lyrics for this song."
+    /// The text of the lane when it has no lines: what the clip gets, and why.
+    nonisolated static func emptyText(phase: LyricsModel.Phase, lyrics: SongLyrics?) -> (result: String, reason: String?) {
+        let result = "This clip renders without lyrics."
+        switch phase {
+        case .idle, .searching: return ("Looking for lyrics…", nil)
+        case .failed(let message): return (result, message)
+        case .done: break
+        }
+        if lyrics?.hasText == true { return (result, "These lyrics have no times.") }
+        if lyrics?.isInstrumental == true { return (result, "LRCLIB lists this song as instrumental.") }
+        return (result, "LRCLIB has no synced lyrics for this song.")
     }
 
     private var lane: some View {
@@ -727,13 +738,14 @@ private struct EditorInspector: View {
             }
             section("Timing") {
                 HStack(spacing: 6) {
-                    Button("−0.5 s") { clip.nudgeLyrics(by: -ClipModel.lyricsStep) }
-                        .accessibilityLabel("Lyrics 0.5 seconds earlier")
+                    Button("Earlier") { clip.nudgeLyrics(by: -ClipModel.lyricsStep) }
+                        .help("Moves all lyric lines 0.5 seconds earlier")
                     Text(LyricLinesView.offsetLabel(clip.lyricsOffset))
                         .monospacedDigit()
                         .frame(minWidth: 92)
-                    Button("+0.5 s") { clip.nudgeLyrics(by: ClipModel.lyricsStep) }
-                        .accessibilityLabel("Lyrics 0.5 seconds later")
+                        .accessibilityLabel("Lyrics timing")
+                    Button("Later") { clip.nudgeLyrics(by: ClipModel.lyricsStep) }
+                        .help("Moves all lyric lines 0.5 seconds later")
                     if clip.lyricsOffset != 0 {
                         Button("Reset") { clip.setLyricsOffset(0) }
                     }
@@ -747,7 +759,7 @@ private struct EditorInspector: View {
             HStack {
                 Text("Lines").font(.headline)
                 Spacer()
-                Button("Edit Lyrics…") { EditorClipView.editLyrics(session) }
+                Button(LyricLinesView.editTitle(session.lyrics.lyrics)) { EditorClipView.editLyrics(session) }
                     .disabled(session.lyrics.phase == .searching || session.lyrics.phase == .idle)
             }
             LyricLinesView(lyrics: session.lyrics, offset: clip.lyricsOffset, start: clip.start, end: clip.end,
