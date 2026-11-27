@@ -101,6 +101,25 @@ struct LibraryScreenTests {
         #expect(model.selectedClipID == nil)
     }
 
+    @Test func rangeTextTellsApartTheClipsOfOneSong() {
+        #expect(summary().clip.rangeText() == "4:30–5:00")
+        #expect(summary().clip.rangeText(separator: " to ") == "4:30 to 5:00")
+        let early = Clip(id: 2, songId: 1, startSeconds: 5.4, lengthSeconds: 15, look: nil)
+        #expect(early.rangeText() == "0:05–0:20")
+        let long = Clip(id: 3, songId: 1, startSeconds: 3599.6, lengthSeconds: 60, look: nil)
+        #expect(long.rangeText() == "60:00–61:00")
+    }
+
+    @Test func previewHeightIsLimitedByThePane() {
+        // A 700-point pane gives the video 315 points, so the title and the posts stay in view.
+        #expect(ClipDetailView.previewHeightLimit(maximum: 420, paneHeight: 700, fraction: 0.45) == 315)
+        // A tall pane: the maximum applies.
+        #expect(ClipDetailView.previewHeightLimit(maximum: 420, paneHeight: 1400, fraction: 0.45) == 420)
+        // No fraction, or a pane height that is not known yet: the maximum applies.
+        #expect(ClipDetailView.previewHeightLimit(maximum: 560, paneHeight: 700, fraction: nil) == 560)
+        #expect(ClipDetailView.previewHeightLimit(maximum: 420, paneHeight: 0, fraction: 0.45) == 420)
+    }
+
     @MainActor
     private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         for _ in 0..<200 where !condition() {
