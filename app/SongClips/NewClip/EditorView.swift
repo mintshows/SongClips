@@ -124,13 +124,8 @@ struct EditorView: View {
             Group {
                 if let session, !showsResults {
                     EditorInspector(session: session, look: session.look, tab: $tab)
-                } else if find.selectedSong != nil {
-                    // A song is selected in the results: the next step is its audio source.
-                    ContentUnavailableView("Choose an Audio Source", systemImage: "play.rectangle",
-                                           description: Text("Select a YouTube source, then choose Use This Audio. The editor opens with that audio, and you choose the look here."))
                 } else {
-                    ContentUnavailableView("No Song Yet", systemImage: "music.note",
-                                           description: Text("Find a song with the search field in the toolbar. Then choose its look here."))
+                    findStep
                 }
             }
             .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
@@ -173,6 +168,24 @@ struct EditorView: View {
             if ready, UserDefaults.standard.bool(forKey: "SCAutoMake") { make() }
         }
         #endif
+    }
+
+    /// The inspector while the search results show: it follows the selection (S05).
+    @ViewBuilder
+    private var findStep: some View {
+        switch FindView.inspectorStep(hasSong: find.selectedSong != nil, hasSource: find.selectedSource != nil) {
+        case .useSource:
+            if let song = find.selectedSong, let source = find.selectedSource {
+                SourceSummaryView(song: song, source: source, hasClip: session != nil)
+            }
+        case .chooseSource:
+            // A song is selected in the results: the next step is its audio source.
+            ContentUnavailableView("Choose an Audio Source", systemImage: "play.rectangle",
+                                   description: Text("Select a YouTube source, then choose Use This Audio. The editor opens with that audio, and you choose the look here."))
+        case .noSong:
+            ContentUnavailableView("No Song Yet", systemImage: "music.note",
+                                   description: Text("Find a song with the search field in the toolbar. Then choose its look here."))
+        }
     }
 
     @ToolbarContentBuilder
@@ -360,9 +373,14 @@ private struct EditorClipView: View {
                 }
                 ProgressView(value: progress)
                     .progressViewStyle(.linear)
-                Text("This happens once per song. The app keeps the audio for later clips. You can choose the look now.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    // What waits for the download (S08).
+                    Text("Clip timing and Make Clip work when the download is done.")
+                    Text("This happens once per song. The app keeps the audio for later clips. You can choose the look now.")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             case .stopped:
                 HStack(alignment: .firstTextBaseline) {
                     Label("The download is stopped.", systemImage: "stop.circle")
@@ -447,7 +465,7 @@ private struct EditorTimeline: View {
                               onDrag: { clip.dragLyrics(to: $0) }, onDragEnd: { clip.endLyricsDrag() },
                               onSelect: { clip.startAtLyric($0.start) },
                               onNudge: { clip.nudgeLyrics(by: $0) })
-                    .frame(height: 34)
+                    .frame(height: LyricLaneView.height(isEmpty: session.songLines.isEmpty))
             }
             timeAxis
                 .padding(.leading, labelWidth + 8)
@@ -510,11 +528,13 @@ private struct EditorTimeline: View {
             .accessibilityLabel("Start 1 second later")
             .help("Start 1 second later")
             // The end of the clip window, so the range is clear without the waveform.
-            Text("– \(formatTenths(clip.end))")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .padding(.leading, 2)
-                .accessibilityLabel("Ends at \(formatTenths(clip.end))")
+            HStack(spacing: 4) {
+                Text("End").foregroundStyle(.secondary)
+                Text(formatTenths(clip.end)).monospacedDigit()
+            }
+            .padding(.leading, 8)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Ends at \(formatTenths(clip.end))")
         }
         .fixedSize()
     }
@@ -617,6 +637,7 @@ struct LyricLaneView: View {
     /// The lyrics timing when the drag began. Nil when no drag goes on.
     @State private var dragOrigin: Double?
     @Environment(\.editLyrics) private var editLyrics
+    @Environment(\.colorScheme) private var colorScheme
 
     /// The pointer moves this far before a click becomes a drag.
     static let dragDistance: CGFloat = 3
@@ -627,19 +648,35 @@ struct LyricLaneView: View {
         return origin + Double(distance / width) * duration
     }
 
+    /// The height of the lane. Without lines it has two lines of text: the result and the reason.
+    nonisolated static func height(isEmpty: Bool) -> CGFloat { isEmpty ? 48 : 34 }
+
+    /// The opacity of the lines outside the clip. Light mode needs more, so the lines stay visible.
+    nonisolated static func neutralOpacity(_ scheme: ColorScheme) -> Double { scheme == .light ? 0.4 : 0.25 }
+
     var body: some View {
         if lines.isEmpty {
             let text = Self.emptyText(phase: lyrics.phase, lyrics: lyrics.lyrics)
-            HStack(spacing: 8) {
-                // The result for the clip first, then the reason.
-                Text(text.result).font(.caption)
-                if let reason = text.reason {
-                    Text(reason).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 12) {
+                // The result for the clip first, then the reason on its own line.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(text.result)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if let reason = text.reason {
+                        Text(reason)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .help(reason)
+                    }
                 }
+                Spacer(minLength: 8)
                 if lyrics.phase != .searching && lyrics.phase != .idle {
-                    Button(LyricLinesView.editTitle(lyrics.lyrics), action: editLyrics).controlSize(.small)
+                    Button(LyricLinesView.editTitle(lyrics.lyrics), action: editLyrics)
+                        .buttonStyle(.bordered)
+                        .fixedSize()
                 }
-                Spacer()
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -720,7 +757,8 @@ struct LyricLaneView: View {
     private func block(_ line: TimedLyric, x: CGFloat, width: CGFloat, height: CGFloat) -> some View {
         let inside = line.overlaps(start, end)
         let playing = playhead.map { $0 >= line.start && $0 < line.end } ?? false
-        let fill: Color = playing ? Color.accentColor.opacity(0.7) : inside ? Color.accentColor.opacity(0.35) : Color.secondary.opacity(0.25)
+        let fill: Color = playing ? Color.accentColor.opacity(0.7) : inside ? Color.accentColor.opacity(0.35)
+            : Color.secondary.opacity(Self.neutralOpacity(colorScheme))
         return Text(width >= 28 ? line.text : "")
             .font(.caption2)
             .lineLimit(1)
@@ -785,10 +823,10 @@ private struct EditorInspector: View {
                     }
                 }
                 .disabled(session.lyrics.lyrics?.isSynced != true)
-                Text("Or drag the lyric lane under the waveform. The app keeps the timing for this video.")
+                Text("\(LyricLinesView.stepText(ClipModel.lyricsStep)) Or drag the lyric lane under the waveform. The app keeps the timing for this video.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(3)
+                    .lineLimit(4)
             }
             HStack {
                 Text("Lines").font(.headline)

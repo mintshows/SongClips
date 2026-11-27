@@ -16,6 +16,10 @@ struct WaveformView: View {
     @State private var dragOffset: Double?
     /// True while the pointer is over the clip window.
     @State private var overWindow = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// The opacity of the bars outside the clip. Light mode needs more, so the song stays visible.
+    nonisolated static func neutralOpacity(_ scheme: ColorScheme) -> Double { scheme == .light ? 0.8 : 0.55 }
 
     var body: some View {
         GeometryReader { geo in
@@ -105,7 +109,8 @@ struct WaveformView: View {
             let time = (Double(i) + 0.5) / Double(barCount) * waveform.duration
             let inWindow = time >= start && time < start + length
             let played = playhead.map { inWindow && time <= $0 } ?? false
-            let color: Color = played ? .primary : inWindow ? .accentColor : .secondary.opacity(0.55)
+            let color: Color = played ? .primary : inWindow ? .accentColor
+                : .secondary.opacity(Self.neutralOpacity(colorScheme))
             let rect = CGRect(x: CGFloat(i) * barWidth, y: (size.height - barHeight) / 2,
                               width: max(1, barWidth - 1), height: barHeight)
             context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(color))

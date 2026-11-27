@@ -145,3 +145,30 @@ struct MakeBlockerTests {
                 == "The song audio is not ready yet.")
     }
 }
+
+/// The inspector of the search step follows the selection (hill climb D3, S05).
+@Suite("Search step inspector")
+struct SearchStepInspectorTests {
+    @Test func theInspectorFollowsTheSelection() {
+        #expect(FindView.inspectorStep(hasSong: false, hasSource: false) == .noSong)
+        #expect(FindView.inspectorStep(hasSong: true, hasSource: false) == .chooseSource)
+        #expect(FindView.inspectorStep(hasSong: true, hasSource: true) == .useSource)
+    }
+
+    @Test func theNextStepNamesTheButton() {
+        #expect(FindView.nextStep(hasClip: false) == "Use This Audio to open the editor.")
+        #expect(FindView.nextStep(hasClip: true).hasPrefix("Use This Audio Instead"))
+    }
+
+    @Test func theSourceDetailsLeaveOutWhatIsMissing() {
+        let full = SourceResult(youtubeId: "abc", url: "https://youtu.be/abc", title: "Video", channel: "Artist",
+                                duration: 225, score: nil, best: true, badges: [])
+        #expect(FindView.sourceDetails(full) == "Artist · 3:45")
+        var noLength = full
+        noLength.duration = nil
+        #expect(FindView.sourceDetails(noLength) == "Artist", "No dot after the channel")
+        var noChannel = full
+        noChannel.channel = nil
+        #expect(FindView.sourceDetails(noChannel) == "3:45")
+    }
+}
