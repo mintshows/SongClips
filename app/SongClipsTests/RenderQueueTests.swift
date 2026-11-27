@@ -62,6 +62,8 @@ struct RenderQueueTests {
         #expect(second.state == .waiting)
         #expect(engine.started == ["One"])
         #expect(abs(first.progress - 0.7) < 0.001, "Render step at 50 %: 0.6 + 0.2 × 0.5")
+        #expect(first.progressText == "Rendering the video · 70 %", "The text shows the same value as the bar")
+        #expect(second.progressText == "Waiting")
         #expect(queue.overallProgress != nil)
 
         engine.finish(first, with: summary(id: 41))
@@ -89,6 +91,7 @@ struct RenderQueueTests {
         await settle()
         #expect(job.errorMessage == "No audio")
         #expect(job.stateText == "Not made")
+        #expect(job.progressText == "Not made")
         #expect(finished == 1, "A failed job also sends a notification")
 
         queue.tryAgain(job)
@@ -132,6 +135,13 @@ struct RenderQueueTests {
         #expect(engine.started == ["One"], "The cancelled job never starts")
         queue.cancel(first)
         #expect(first.state == .done(1), "A done job does not change")
+    }
+
+    @Test func theProgressTextShowsTheStepAndTheWholeJob() {
+        #expect(RenderJob.progressText(step: .render, progress: 0.68) == "Rendering the video · 68 %")
+        #expect(RenderJob.progressText(step: .lookup, progress: 0) == "Looking up the album · 0 %")
+        #expect(RenderJob.progressText(step: .links, progress: 0.8049) == "Finding streaming links · 80 %")
+        #expect(RenderJob.progressText(step: .render, progress: 1.2) == "Rendering the video · 100 %")
     }
 
     @Test func theRenderPercentComesFromTheMessage() {

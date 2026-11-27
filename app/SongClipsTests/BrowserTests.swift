@@ -117,8 +117,8 @@ struct BrowserTests {
         #expect(model.menuClips(from: [summary, newer], limit: 1).map(\.clip.id) == [summary.clip.id])
     }
 
-    @Test func onlyTheXTabShowsItsLogoWithoutTheName() {
-        #expect(SocialSite.builtInBrowserSites.filter(\.logoShowsName) == [.x])
+    @MainActor @Test func theClipMenuWithNoClipSaysWhatToDo() {
+        #expect(BrowserModel.noClipTitle == "Choose a Clip…")
     }
 
     @MainActor @Test func markPostedKeepsTheAddress() throws {

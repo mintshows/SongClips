@@ -81,6 +81,18 @@ final class RenderJob: Identifiable {
         }
     }
 
+    /// The text under the progress bar. While the job runs, it is the step and the share of the
+    /// whole job, the same value as the bar: "Rendering the video · 68 %". Else it is `stateText`.
+    var progressText: String {
+        guard state == .running, let step else { return stateText }
+        return Self.progressText(step: step, progress: progress)
+    }
+
+    /// "Rendering the video · 68 %" for the render step at 0.68.
+    static func progressText(step: MakeStep, progress: Double) -> String {
+        "\(step.runningLabel) · \(Int((min(1, max(0, progress)) * 100).rounded())) %"
+    }
+
     /// 0.42 for "Rendering the video… 42 %".
     static func percent(in message: String) -> Double? {
         guard let match = message.firstMatch(of: #/(\d{1,3}) %$/#), let value = Double(match.1) else { return nil }
@@ -92,6 +104,20 @@ final class RenderJob: Identifiable {
         if let newStep { step = newStep }
         let text = text.trimmingCharacters(in: .whitespaces)
         if !text.isEmpty { message = text }
+    }
+}
+
+extension MakeStep {
+    /// The step while it runs, for the job list and the Library card.
+    var runningLabel: String {
+        switch self {
+        case .lookup: "Looking up the album"
+        case .download: "Cutting the audio"
+        case .artwork: "Getting the artwork"
+        case .render: "Rendering the video"
+        case .links: "Finding streaming links"
+        case .done: "Done"
+        }
     }
 }
 

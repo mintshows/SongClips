@@ -143,6 +143,20 @@ struct HelperToolsTests {
         #expect(HelperTools.isDue(last: now.addingTimeInterval(-25 * 3600), now: now))
     }
 
+    @Test func theStatusLineComesFromTheLastCheck() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = Date(timeIntervalSince1970: 1_000_000)   // 12 Jan 1970, 13:46 UTC
+        func status(_ last: Date?, canUpdate: Bool = true) -> String {
+            HelperTools.updateStatus(lastCheck: last, now: now, canUpdate: canUpdate, calendar: calendar)
+        }
+        #expect(status(now.addingTimeInterval(-3600)) == "Up to date · checked today")
+        #expect(status(now.addingTimeInterval(-20 * 3600)) == "Up to date · checked yesterday", "Before midnight")
+        #expect(status(now.addingTimeInterval(-3 * 24 * 3600)) == "Checked 3 days ago")
+        #expect(status(nil) == "Not checked yet")
+        #expect(status(now, canUpdate: false) == "Updated outside the app", "The Homebrew yt-dlp")
+    }
+
     @Test func theSongDownloadAsksForAACOnly() {
         let args = AudioCache.downloadArguments(url: "-x", into: URL(filePath: "/w"))
         #expect(args == ["-f", "bestaudio[ext=m4a]", "--no-playlist", "--newline", "--no-warnings",

@@ -226,4 +226,11 @@ struct StyleTests {
         let i = (y * width + x) * 4
         return Array(bytes[i..<i + 3])
     }
+
+    @MainActor @Test func aShortInspectorShowsTheTemplatesInOneRow() {
+        #expect(StyleView.templateColumns(forHeight: 550) == 4, "The editor at its minimum size")
+        #expect(StyleView.templateColumns(forHeight: 900) == 2)
+        #expect(StyleView.templateColumns(forHeight: .infinity) == 2, "Before the first layout, and on the Make screen")
+        #expect(ClipStyle.Layout.allCases.count == 4, "One row has room for all templates")
+    }
 }

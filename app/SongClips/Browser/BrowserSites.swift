@@ -7,10 +7,6 @@ extension SocialSite {
 
     var usesBuiltInBrowser: Bool { Self.builtInBrowserSites.contains(self) }
 
-    /// True when the logo is the name of the site. The X logo is the letter X, so its tab shows
-    /// only the logo. Logo and name together read "X X".
-    var logoShowsName: Bool { self == .x }
-
     /// The page that a new tab opens.
     var homeURL: URL? {
         switch self {

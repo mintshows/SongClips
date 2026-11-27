@@ -25,6 +25,18 @@ struct StyleView: View {
     @State private var newTemplateName: String?
     @State private var renaming: SavedTemplate?
     @State private var renameText = ""
+    /// The visible height of the controls in the inspector. A small height shows the templates in one row.
+    @State private var controlsHeight: CGFloat = .infinity
+
+    /// Below this inspector height, the templates are one row of small tiles, so Format and
+    /// Background still show at the minimum size of the editor window (900 × 600).
+    static let compactHeight: CGFloat = 720
+
+    /// The number of template columns for the visible height of the controls: 4 small tiles in
+    /// one row when the height is small, else 2 columns of large tiles.
+    static func templateColumns(forHeight height: CGFloat) -> Int {
+        height < compactHeight ? 4 : 2
+    }
 
     var body: some View {
         Group {
@@ -45,6 +57,7 @@ struct StyleView: View {
                     controls
                         .padding(16)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
             }
         }
         .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
@@ -168,9 +181,13 @@ struct StyleView: View {
     private var controls: some View {
         VStack(alignment: .leading, spacing: 18) {
             section("Template") {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                let columns = Self.templateColumns(forHeight: controlsHeight)
+                let compact = columns > 2
+                let spacing: CGFloat = compact ? 6 : 10
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: columns), spacing: spacing) {
                     ForEach(ClipStyle.Layout.allCases) { layout in
-                        TemplateTile(layout: layout, selected: style.layout == layout, content: content, style: style) {
+                        TemplateTile(layout: layout, selected: style.layout == layout, content: content, style: style,
+                                     compact: compact) {
                             style.layout = layout
                         }
                     }
@@ -397,6 +414,8 @@ private struct TemplateTile: View {
     var selected: Bool
     var content: ClipContent
     var style: ClipStyle
+    /// True for the small tiles in one row, when the inspector is short.
+    var compact = false
     var action: () -> Void
 
     /// The current style with this template, square, without the bar.
@@ -410,13 +429,15 @@ private struct TemplateTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
-                ClipFramePreview(content: content, style: tileStyle, height: 110)
+            VStack(spacing: compact ? 4 : 6) {
+                ClipFramePreview(content: content, style: tileStyle, height: compact ? 52 : 110)
                 // The name is easy to read on each tile. The border and the check mark show the selection.
                 Text(layout.label)
-                    .font(.callout)
+                    .font(compact ? .caption : .callout)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(compact ? 2 : 1, reservesSpace: compact)
             }
-            .padding(8)
+            .padding(compact ? 4 : 8)
             .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Color.accentColor.opacity(0.15) : Color.clear))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.3),
@@ -424,16 +445,17 @@ private struct TemplateTile: View {
             .overlay(alignment: .topTrailing) {
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.title3)
+                        .font(compact ? .callout : .title3)
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Color.accentColor)
-                        .padding(4)
+                        .padding(compact ? 2 : 4)
                         .accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(layout.label)
         .accessibilityLabel(layout.label)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -465,7 +487,9 @@ private struct FormatRow: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.accentColor.opacity(0.12) : Color.clear))
+            // A light fill and an accent border, so the secondary hint keeps its contrast.
+            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.accentColor.opacity(0.07) : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.accentColor.opacity(0.6) : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -85,7 +85,7 @@ private struct ClipBar: View {
                 Image(systemName: "film").font(.title2).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     clipPicker
-                    Text("Choose the clip to post. Or open a site from the Share screen of a clip.")
+                    Text("You can also open a site from the Share screen of a clip.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -102,11 +102,11 @@ private struct ClipBar: View {
         }
     }
 
-    /// A standard popup button with the clips. "None" is for no clip.
+    /// A standard popup button with the clips. With no clip, it reads "Choose a Clip…".
     private var clipPicker: some View {
         Picker("Clip:", selection: Binding(get: { model.clipId },
                                            set: { model.choose(clipId: $0, in: summaries) })) {
-            Text("None").tag(Int64?.none)
+            Text(BrowserModel.noClipTitle).tag(Int64?.none)
             Divider()
             ForEach(model.menuClips(from: summaries), id: \.clip.id) { summary in
                 Text(BrowserModel.menuTitle(of: summary)).tag(summary.clip.id)
@@ -187,7 +187,7 @@ private struct SiteTabs: View {
                 } label: {
                     HStack(spacing: 6) {
                         SiteIcon(site: site, size: 15)
-                        if !site.logoShowsName { Text(site.name) }
+                        Text(site.name)
                         if model.clip != nil {
                             if model.isPosted(on: site) {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -205,7 +205,6 @@ private struct SiteTabs: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(site.logoShowsName ? site.name : "")
                 .accessibilityLabel(accessibilityLabel(for: site))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
