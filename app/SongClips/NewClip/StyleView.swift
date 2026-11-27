@@ -177,15 +177,11 @@ struct StyleView: View {
                 }
             }
 
-            if let templates {
-                section("My templates") {
-                    myTemplates(templates)
-                }
-            }
-
-            if showsLyricStyle {
-                section("Lyrics") {
-                    LyricStylePicker(style: $style, hasLyrics: !content.lyrics.isEmpty)
+            section("Format") {
+                VStack(spacing: 6) {
+                    ForEach(ClipFormat.allCases) { format in
+                        FormatRow(format: format, selected: style.format == format) { style.format = format }
+                    }
                 }
             }
 
@@ -197,8 +193,10 @@ struct StyleView: View {
                 .labelsHidden()
             }
 
-            section("Your image") {
-                if let image = style.ownImage {
+            // The section shows only when the clip has an image of the user. The Background
+            // choice "Your image" opens the file panel, and a drop on the preview also works.
+            if let image = style.ownImage {
+                section("Your image") {
                     HStack(spacing: 10) {
                         Image(nsImage: content.ownImage ?? NSImage())
                             .resizable()
@@ -224,13 +222,6 @@ struct StyleView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                } else {
-                    HStack {
-                        Button("Choose an Image…") { chooseImage(as: .background) }
-                        Text("Or drop an image file on the preview.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
 
@@ -246,14 +237,6 @@ struct StyleView: View {
                     Text("\(style.layout.label) does not use this setting.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
-            }
-
-            section("Format") {
-                VStack(spacing: 6) {
-                    ForEach(ClipFormat.allCases) { format in
-                        FormatRow(format: format, selected: style.format == format) { style.format = format }
-                    }
                 }
             }
 
@@ -276,6 +259,18 @@ struct StyleView: View {
                 Text("The progress bar and the lyrics use this color.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            if showsLyricStyle {
+                section("Lyrics") {
+                    LyricStylePicker(style: $style, hasLyrics: !content.lyrics.isEmpty)
+                }
+            }
+
+            if let templates {
+                section("My templates") {
+                    myTemplates(templates)
+                }
             }
 
             HStack {
