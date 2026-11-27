@@ -4,12 +4,13 @@ import SwiftUI
 struct PostStatusLabel: View {
     var status: SitePostStatus
     var site: SocialSite
-    /// False shows the title in the secondary color, so only the symbol has the color of the state.
-    var tintsTitle = true
+    /// True shows the title in the primary color, false in the secondary color. Only the symbol
+    /// has the color of the state, so the text is easy to read in both modes.
+    var primaryTitle = true
 
     var body: some View {
         Label {
-            Text(title).foregroundStyle(tintsTitle ? AnyShapeStyle(color) : AnyShapeStyle(.secondary))
+            Text(title).foregroundStyle(primaryTitle ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
         } icon: {
             Image(systemName: symbol).foregroundStyle(color)
         }

@@ -68,7 +68,7 @@ struct LinksPostEditor: View {
                 .help("Look for the streaming links of the song again. The text of the post does not change.")
                 if isFinding { ProgressView().controlSize(.small) }
                 if let saveError {
-                    Text(saveError).font(.caption).foregroundStyle(.orange)
+                    ErrorText(saveError).font(.caption)
                 }
             }
             if let findMessage {

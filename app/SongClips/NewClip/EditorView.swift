@@ -453,7 +453,7 @@ private struct EditorTimeline: View {
             timeAxis
                 .padding(.leading, labelWidth + 8)
             if let message = clip.lyricsOffsetError {
-                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.callout)
+                ErrorText(message, symbolColor: .red).font(.callout)
             }
             Divider()
             clipOptions

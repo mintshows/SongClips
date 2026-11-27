@@ -25,7 +25,7 @@ struct BlueskyAccountSection: View {
                 .font(.caption)
                 HStack {
                     if let errorMessage {
-                        Text(errorMessage).font(.caption).foregroundStyle(.orange)
+                        ErrorText(errorMessage).font(.caption)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
@@ -41,7 +41,7 @@ struct BlueskyAccountSection: View {
                     }
                 }
                 if let errorMessage {
-                    Text(errorMessage).font(.caption).foregroundStyle(.orange)
+                    ErrorText(errorMessage).font(.caption)
                 }
             }
         } header: {
@@ -100,7 +100,7 @@ struct MastodonAccountSection: View {
                 TextField("Server", text: $server, prompt: Text(MastodonServer.fallback))
                 HStack {
                     if let errorMessage {
-                        Text(errorMessage).font(.caption).foregroundStyle(.orange)
+                        ErrorText(errorMessage).font(.caption)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
@@ -117,7 +117,7 @@ struct MastodonAccountSection: View {
                     }
                 }
                 if let errorMessage {
-                    Text(errorMessage).font(.caption).foregroundStyle(.orange)
+                    ErrorText(errorMessage).font(.caption)
                 }
             }
         } header: {

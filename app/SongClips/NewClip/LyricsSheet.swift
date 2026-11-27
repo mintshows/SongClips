@@ -68,8 +68,7 @@ struct LyricsSheet: View {
                 .accessibilityLabel("Lyrics text")
 
             if let message = model.errorMessage {
-                Label(message, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
+                ErrorText(message, symbolColor: .red)
                     .font(.callout)
                     .textSelection(.enabled)
             }

@@ -125,7 +125,7 @@ struct SpotifySection: View {
                 SecureField("Client secret", text: $secret)
                 HStack {
                     if let errorMessage {
-                        Text(errorMessage).font(.caption).foregroundStyle(.orange)
+                        ErrorText(errorMessage).font(.caption)
                     }
                     Spacer()
                     Button("Save", action: save)
@@ -140,7 +140,7 @@ struct SpotifySection: View {
                     }
                 }
                 if let errorMessage {
-                    Text(errorMessage).font(.caption).foregroundStyle(.orange)
+                    ErrorText(errorMessage).font(.caption)
                 }
             }
         } header: {
