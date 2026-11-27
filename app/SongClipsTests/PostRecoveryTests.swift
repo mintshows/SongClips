@@ -18,57 +18,64 @@ struct PostRecoveryTests {
 
     @Test func aServerErrorRetries() {
         let recovery = choose(.failed(Self.serverError))
-        #expect(recovery == PostRecovery(cause: nil, action: .retry, then: nil))
+        #expect(recovery == PostRecovery(reason: Self.serverError, action: .retry, retryAfterLogin: nil))
         #expect(recovery.action.title == "Retry")
     }
 
     @Test func aNetworkErrorRetries() {
         #expect(choose(.failed(URLError(.timedOut).localizedDescription)).action == .retry)
         #expect(choose(.failed(URLError(.notConnectedToInternet).localizedDescription)).action == .retry)
-        #expect(choose(.failed(nil)).action == .retry)
+        #expect(choose(.failed(nil)) == PostRecovery(reason: "The post did not go out.", action: .retry))
     }
 
-    @Test func aMissingLoginLogsIn() {
+    @Test func aMissingLoginLogsInToRetry() {
         // The error says the server. The cause now is the missing login, so the line says that.
         let recovery = choose(.failed(Self.serverError), loggedIn: false)
-        #expect(recovery == PostRecovery(cause: "Log in to Mastodon to post directly.", action: .logIn, then: nil))
-        #expect(recovery.action.title == "Log In…")
+        #expect(recovery == PostRecovery(reason: "Not logged in to Mastodon.", action: .logInToRetry, retryAfterLogin: nil))
+        #expect(recovery.action.title == "Log In to Retry…")
     }
 
-    @Test func anExpiredLoginLogsInThenRetries() {
+    @Test func anExpiredLoginLogsInToRetry() {
+        // One button. The retry after the new login is in the More menu.
         let recovery = choose(.failed(Self.expiredToken))
-        #expect(recovery.action == .logIn)
-        #expect(recovery.then == .retry)
-        #expect(recovery.cause == "Mastodon did not accept the login. Log in again, then retry.")
+        #expect(recovery == PostRecovery(reason: "Mastodon did not accept the login.", action: .logInToRetry,
+                                         retryAfterLogin: .retry))
+        #expect(recovery.action.title == "Log In to Retry…")
     }
 
-    @Test func theNotLoggedInErrorLogsIn() {
+    @Test func theNotLoggedInErrorLogsInToRetry() {
         let error = NotLoggedIn(site: .bluesky).errorDescription!
         let recovery = choose(.failed(error), on: .bluesky)
-        #expect(recovery.action == .logIn)
-        #expect(recovery.then == .retry)
+        #expect(recovery.action == .logInToRetry)
+        #expect(recovery.retryAfterLogin == .retry)
+        #expect(recovery.reason == "Bluesky did not accept the login.")
     }
 
     @Test func aFailedReplyRetriesOnlyTheReply() {
-        #expect(choose(.replyFailed(Self.serverError)).action == .retryReply)
+        #expect(choose(.replyFailed(Self.serverError)) == PostRecovery(reason: Self.serverError, action: .retryReply))
         #expect(choose(.replyFailed(Self.serverError)).action.title == "Post the Reply Again")
-        #expect(choose(.replyFailed(Self.expiredToken)).then == .retryReply)
+        #expect(choose(.replyFailed(nil)).reason == "The reply with the links did not go out.")
+        #expect(choose(.replyFailed(Self.expiredToken)).retryAfterLogin == .retryReply)
     }
 
     @Test func noCaptionOpensTheShareScreen() {
         #expect(choose(.failed(Self.serverError), needsShareScreen: true).action == .openShare)
         #expect(choose(.notFinished, needsShareScreen: true).action == .openShare)
+        #expect(choose(.failed(Self.expiredToken), needsShareScreen: true).retryAfterLogin == .openShare)
         // The login comes first: without it, the Share screen cannot post directly.
-        #expect(choose(.failed(Self.serverError), loggedIn: false, needsShareScreen: true).action == .logIn)
+        #expect(choose(.failed(Self.serverError), loggedIn: false, needsShareScreen: true).action == .logInToRetry)
     }
 
-    @Test func anUnfinishedPostRetries() {
-        #expect(choose(.notFinished) == PostRecovery(cause: nil, action: .retry, then: nil))
-        #expect(choose(.notFinished, loggedIn: false).action == .logIn)
+    @Test func anUnfinishedPostRetriesAndKeepsItsWarning() {
+        let warning = SitePostStatus.notFinishedHelp(.mastodon)
+        #expect(choose(.notFinished) == PostRecovery(reason: warning, action: .retry, retryAfterLogin: nil))
+        let noLogin = choose(.notFinished, loggedIn: false)
+        #expect(noLogin.action == .logInToRetry)
+        #expect(noLogin.reason == warning + " Not logged in to Mastodon.")
     }
 
     @Test func aBrowserSitePostsAgainInABrowser() {
-        #expect(choose(.failed("No"), on: .threads, loggedIn: false) == PostRecovery(cause: nil, action: .postInBrowser, then: nil))
+        #expect(choose(.failed("No"), on: .threads, loggedIn: false) == PostRecovery(reason: "No", action: .postInBrowser))
         #expect(choose(.notFinished, on: .x, loggedIn: false).action.title == "Post Again…")
     }
 

@@ -768,15 +768,16 @@ struct ClipDetailView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                // The posts come first: a failed post and its next step stay in view in a short pane.
+                section("Posts") {
+                    PostHistoryList(summary: summary, library: library, onOpenShare: onPostToSites)
+                }
+
                 section("How it was made") {
                     row("Source", sourceText)
                     row("Clip", clipText)
                     row("Look", lookText)
                     row("Files", filesText)
-                }
-
-                section("Posts") {
-                    PostHistoryList(summary: summary, library: library, onOpenShare: onPostToSites)
                 }
 
                 if summary.clip.caption?.isEmpty == false || !summary.clipLinks.urls.isEmpty {

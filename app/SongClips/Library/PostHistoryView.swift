@@ -124,18 +124,23 @@ private struct PostHistoryRow: View {
                 if library != nil { menu }
             }
             if step == nil, let detail {
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if step == nil, let library, let recovery {
-                HStack(spacing: 8) {
-                    button(recovery.action, library)
-                    if let then = recovery.then { button(then, library) }
+                if let library, let recovery {
+                    // The reason and the one button for the next step, on one line when they fit.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            detailText(detail).fixedSize()
+                            Spacer(minLength: 0)
+                            button(recovery.action, library)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            detailText(detail)
+                            button(recovery.action, library)
+                        }
+                    }
+                    .controlSize(.small)
+                } else {
+                    detailText(detail)
                 }
-                .controlSize(.small)
             }
         }
         .font(.callout)
@@ -164,25 +169,30 @@ private struct PostHistoryRow: View {
                                    needsShareScreen: library.needsShareScreen(summary, on: site))
     }
 
-    /// The date of the post, or what went wrong. A missing login replaces the error of the
-    /// site, so the text agrees with the button. The status label keeps that error as help.
+    /// The date of the post, or what went wrong in one line. For a post that needs attention,
+    /// the reason agrees with the button. The status label keeps the error of the site as help.
     private var detail: String? {
-        let cause = recovery?.cause
         switch status {
         case .posted(let date): return date.map { $0.formatted(date: .abbreviated, time: .shortened) }
         case .marked(let date): return "Posted in a browser" + (date.map { " · \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "")
-        case .replyFailed(let error): return "The clip post is online. The reply with the links is not. " + (cause ?? error ?? "")
-        case .failed(let error): return cause ?? error
-        case .notFinished: return SitePostStatus.notFinishedHelp(site) + (cause.map { " " + $0 } ?? "")
+        case .replyFailed, .failed, .notFinished: return recovery?.reason ?? status.map { PostRecovery.reason(for: $0, on: site) }
         case nil: return nil
         }
+    }
+
+    private func detailText(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func button(_ action: PostRecovery.Action, _ library: LibraryModel) -> some View {
         Button(action.title) {
             switch action {
             case .postInBrowser, .openShare: onOpenShare()
-            case .logIn: openSettings()
+            case .logInToRetry: openSettings()
             case .retry, .retryReply: Task { await library.retry(summary, on: site) }
             }
         }
@@ -192,7 +202,7 @@ private struct PostHistoryRow: View {
     private func help(_ action: PostRecovery.Action) -> String {
         switch action {
         case .postInBrowser: "Open the Share screen to post the clip to \(site.name) in a browser"
-        case .logIn: "Log in to \(site.name) in Settings"
+        case .logInToRetry: "Open Settings to log in to \(site.name). Then the post can go out again."
         case .openShare: "Open the Share screen to write the caption, then post again"
         case .retry: "Post the clip to \(site.name) again"
         case .retryReply: "Send the reply with the links under the clip post"
@@ -201,6 +211,11 @@ private struct PostHistoryRow: View {
 
     private var menu: some View {
         Menu {
+            if let library, let retry = recovery?.retryAfterLogin {
+                // After a new login, the button still asks for a login: the record keeps the old error.
+                button(retry, library).disabled(step != nil)
+                Divider()
+            }
             if let url = summary.postURL(on: site) {
                 Link("View Post", destination: url)
                 Button("Copy Link") { copy(url.absoluteString) }
