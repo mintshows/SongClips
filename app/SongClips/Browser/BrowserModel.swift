@@ -42,6 +42,28 @@ final class BrowserModel {
         clipId = summary.clip.id
     }
 
+    /// Chooses a clip by its id. Nil, or an id that is not in the library, means no clip.
+    func choose(clipId id: Int64?, in summaries: [ClipSummary]) {
+        if let summary = id.flatMap({ id in summaries.first { $0.clip.id == id } }) {
+            choose(summary)
+        } else {
+            clip = nil
+            clipId = nil
+        }
+    }
+
+    /// The clips in the clip menu: the newest clips, and also the chosen clip when it is older.
+    func menuClips(from summaries: [ClipSummary], limit: Int = 30) -> [ClipSummary] {
+        var clips = Array(summaries.prefix(limit))
+        if let clip, !clips.contains(where: { $0.clip.id == clip.clip.id }) { clips.append(clip) }
+        return clips
+    }
+
+    /// The name of a clip in the clip menu and in the window subtitle.
+    static func menuTitle(of summary: ClipSummary) -> String {
+        "\(summary.song.artist) – \(summary.song.title)"
+    }
+
     /// Opens a page of a site for a clip (from the Share screen).
     func open(_ site: SocialSite, url: URL, clipId: Int64, summaries: [ClipSummary]) {
         self.clipId = clipId
