@@ -9,10 +9,33 @@ struct LyricsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
-    @State private var askToReplace = false
+    @State private var replaceWarning: LookUpWarning?
+    @FocusState private var isTextFocused: Bool
 
     private var timedLines: Int { LRC.parse(text).filter { !$0.text.isEmpty }.count }
     private var isChanged: Bool { text != (model.lyrics?.editableText ?? "") }
+
+    /// Why Look Up Again asks first: the lookup replaces text that the user wrote.
+    enum LookUpWarning: Equatable {
+        /// The text has changes that are not saved. They are lost.
+        case unsavedChanges
+        /// The saved lyrics are the edits of the user. Undo can put them back.
+        case editedLyrics
+
+        var message: String {
+            switch self {
+            case .unsavedChanges: "The lookup replaces the text. Your changes that are not saved are lost."
+            case .editedLyrics: "The lookup replaces the lyrics that you edited. Edit > Undo puts them back."
+            }
+        }
+    }
+
+    /// The warning for Look Up Again. Nil when the text has no edits, so the lookup runs at once.
+    static func lookUpWarning(text: String, saved: SongLyrics?) -> LookUpWarning? {
+        if text != (saved?.editableText ?? "") { return .unsavedChanges }
+        if saved?.isEdited == true { return .editedLyrics }
+        return nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -26,18 +49,6 @@ struct LyricsSheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            TextEditor(text: $text)
-                .font(.body.monospaced())
-                .scrollContentBackground(.hidden)
-                .padding(6)
-                .background(.background, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.separator))
-                .overlay {
-                    if model.phase == .searching { ProgressView("Looking up the lyrics on LRCLIB…") }
-                }
-                .disabled(model.phase == .searching)
-                .accessibilityLabel("Lyrics text")
-
             HStack(alignment: .firstTextBaseline) {
                 Text("A line can start with its time, for example [01:42.50]. Lines with times give synced lyrics.")
                 Spacer()
@@ -45,6 +56,16 @@ struct LyricsSheet: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+
+            TextEditor(text: $text)
+                .font(.body.monospaced())
+                .focused($isTextFocused)
+                .textAreaStyle(isFocused: isTextFocused)
+                .overlay {
+                    if model.phase == .searching { ProgressView("Looking up the lyrics on LRCLIB…") }
+                }
+                .disabled(model.phase == .searching)
+                .accessibilityLabel("Lyrics text")
 
             if let message = model.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle")
@@ -55,8 +76,10 @@ struct LyricsSheet: View {
 
             HStack {
                 Button {
+                    // Text with edits gets a warning first. Without edits, the lookup runs at once.
                     // Undo puts saved lyrics back (issue #67). Text that is not saved yet cannot come back.
-                    if isChanged { askToReplace = true } else { lookUp() }
+                    replaceWarning = Self.lookUpWarning(text: text, saved: model.lyrics)
+                    if replaceWarning == nil { lookUp() }
                 } label: {
                     Label("Look Up Again", systemImage: "arrow.clockwise")
                 }
@@ -76,10 +99,13 @@ struct LyricsSheet: View {
         .padding(20)
         .frame(width: 600, height: 560)
         .onAppear { text = model.lyrics?.editableText ?? "" }
-        .confirmationDialog("Replace your text with the lyrics from LRCLIB?", isPresented: $askToReplace) {
-            Button("Replace") { lookUp() }
-        } message: {
-            Text("The changes that you did not save are not kept.")
+        .alert("Replace your text with the lyrics from LRCLIB?",
+               isPresented: Binding(get: { replaceWarning != nil }, set: { if !$0 { replaceWarning = nil } }),
+               presenting: replaceWarning) { _ in
+            Button("Replace", role: .destructive) { lookUp() }
+            Button("Cancel", role: .cancel) {}
+        } message: { warning in
+            Text(warning.message)
         }
     }
 

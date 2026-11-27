@@ -178,3 +178,29 @@ struct LyricsTests {
         #expect(try database.lyrics(songId: id) == nil)
     }
 }
+
+/// Look Up Again replaces the text. It asks first when the text has edits (S10).
+@Suite("Look Up Again warning")
+@MainActor
+struct LookUpWarningTests {
+    @Test func textWithoutEditsLooksUpAtOnce() {
+        var fromLRCLIB = SongLyrics(songId: 1, track: nil)
+        fromLRCLIB.plain = "First line\nSecond line"
+        #expect(LyricsSheet.lookUpWarning(text: "First line\nSecond line", saved: fromLRCLIB) == nil)
+        #expect(LyricsSheet.lookUpWarning(text: "", saved: nil) == nil)
+        #expect(LyricsSheet.lookUpWarning(text: "", saved: SongLyrics(songId: 1, track: nil)) == nil)
+    }
+
+    @Test func changesThatAreNotSavedAskFirst() {
+        var fromLRCLIB = SongLyrics(songId: 1, track: nil)
+        fromLRCLIB.plain = "First line"
+        #expect(LyricsSheet.lookUpWarning(text: "First line, changed", saved: fromLRCLIB) == .unsavedChanges)
+        #expect(LyricsSheet.lookUpWarning(text: "Typed text", saved: nil) == .unsavedChanges)
+    }
+
+    @Test func savedEditsAskFirst() {
+        let edited = SongLyrics(songId: 1, editedText: "[00:01.00]My line")
+        #expect(LyricsSheet.lookUpWarning(text: edited.editableText, saved: edited) == .editedLyrics)
+        #expect(LyricsSheet.lookUpWarning(text: "Other text", saved: edited) == .unsavedChanges)
+    }
+}
