@@ -68,7 +68,7 @@ final class EditorSession {
 
 /// The tabs of the inspector in the editor window.
 enum EditorTab: String, CaseIterable, Identifiable {
-    case look, lyrics, clip
+    case look, lyrics
 
     var id: Self { self }
 
@@ -76,7 +76,6 @@ enum EditorTab: String, CaseIterable, Identifiable {
         switch self {
         case .look: "Look"
         case .lyrics: "Lyrics"
-        case .clip: "Clip"
         }
     }
 }
@@ -141,7 +140,7 @@ struct EditorView: View {
         .opensNewClipRequests()
         .task {
             #if DEBUG
-            // Test hook: -SCEditorTab look|lyrics|clip opens this tab of the inspector.
+            // Test hook: -SCEditorTab look|lyrics opens this tab of the inspector.
             if let value = UserDefaults.standard.string(forKey: "SCEditorTab"), let choice = EditorTab(rawValue: value) {
                 tab = choice
             }
@@ -359,7 +358,9 @@ extension EnvironmentValues {
 
 // MARK: - Timeline
 
-/// The bottom of the editor window: Play, the clip window on the waveform, and the lyric lane.
+/// The bottom of the editor window (issue #88): Play and the start and length of the clip, the
+/// clip window on the waveform, the lyric lane, then the fades and the audio source. All controls
+/// of the clip window are next to the waveform that they change.
 private struct EditorTimeline: View {
     var session: EditorSession
     var isCovered: Bool
@@ -377,6 +378,7 @@ private struct EditorTimeline: View {
                              onDrag: { clip.drag(to: $0) }, onDragEnd: { clip.endDrag() },
                              onSetStart: { clip.setStart($0) })
                     .frame(height: 84)
+                    .help("Drag the clip window to move the clip. Click the waveform to start the clip there.")
             }
             lane("Lyrics") {
                 LyricLaneView(lyrics: session.lyrics, lines: session.songLines, duration: clip.duration,
@@ -392,6 +394,8 @@ private struct EditorTimeline: View {
             if let message = clip.lyricsOffsetError {
                 Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.callout)
             }
+            Divider()
+            clipOptions
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -411,23 +415,94 @@ private struct EditorTimeline: View {
             Text("\(formatTime(clip.isPlaying ? clip.playhead - clip.start : 0)) / \(formatTime(clip.end - clip.start))")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                .fixedSize()
             Divider().frame(height: 16)
-            Text("\(formatTenths(clip.start)) to \(formatTenths(clip.end))")
-                .monospacedDigit()
-            Text("Drag the clip window on the waveform. Drag the lyrics to move all lines.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            startControls
+            Divider().frame(height: 16)
+            lengthPicker
             Spacer(minLength: 8)
-            Button {
-                clip.useLoudestPart()
-            } label: {
-                Label("Loudest Part", systemImage: "waveform.badge.magnifyingglass")
+            // The title goes away when the pane is narrow.
+            ViewThatFits(in: .horizontal) {
+                loudestPart.labelStyle(.titleAndIcon)
+                loudestPart.labelStyle(.iconOnly)
             }
-            .fixedSize()
-            .help("Moves the clip to the loudest part of the song. This is often the chorus.")
         }
         .controlSize(.regular)
+    }
+
+    /// −1 s, the start time, +1 s.
+    private var startControls: some View {
+        HStack(spacing: 4) {
+            Text("Start").foregroundStyle(.secondary)
+            Button {
+                clip.nudge(by: -1)
+            } label: {
+                Image(systemName: "chevron.left")
+            }
+            .accessibilityLabel("Start 1 second earlier")
+            .help("Start 1 second earlier")
+            StartField(start: clip.start) { clip.setStart($0) }
+            Button {
+                clip.nudge(by: 1)
+            } label: {
+                Image(systemName: "chevron.right")
+            }
+            .accessibilityLabel("Start 1 second later")
+            .help("Start 1 second later")
+        }
+        .fixedSize()
+    }
+
+    private var lengthPicker: some View {
+        HStack(spacing: 6) {
+            Text("Length").foregroundStyle(.secondary)
+            Picker("Length", selection: Binding(get: { clip.length }, set: { clip.setLength($0) })) {
+                ForEach(ClipModel.lengths, id: \.self) { Text("\(Int($0)) s").tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+        .fixedSize()
+        .help("The length of the clip")
+    }
+
+    private var loudestPart: some View {
+        Button {
+            clip.useLoudestPart()
+        } label: {
+            Label("Loudest Part", systemImage: "waveform.badge.magnifyingglass")
+        }
+        .fixedSize()
+        .help("Moves the clip to the loudest part of the song. This is often the chorus.")
+    }
+
+    /// The fades and the audio source, under the lanes.
+    private var clipOptions: some View {
+        HStack(spacing: 14) {
+            Toggle("Fade in", isOn: Binding(get: { clip.fadeIn }, set: { clip.setFadeIn($0) }))
+                .fixedSize()
+            Toggle("Fade out", isOn: Binding(get: { clip.fadeOut }, set: { clip.setFadeOut($0) }))
+                .fixedSize()
+            Spacer(minLength: 12)
+            if let source = clip.source {
+                HStack(spacing: 6) {
+                    Image(systemName: "play.rectangle")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(source.title)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text("· \(source.channel ?? "YouTube") · \(formatTime(source.durationSeconds))")
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                .font(.callout)
+                .help("The audio source: \(source.title). To use another song or video, search in the toolbar.")
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Audio source: \(source.title), \(source.channel ?? "YouTube")")
+            }
+        }
     }
 
     private func lane(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -583,7 +658,8 @@ struct LyricLaneView: View {
 
 // MARK: - Inspector
 
-/// The inspector of the editor window: the look of the video, the lyrics, and the clip window.
+/// The inspector of the editor window: the look of the video and the lyrics. The controls of
+/// the clip window are in the timeline (issue #88).
 private struct EditorInspector: View {
     var session: EditorSession
     @Bindable var look: MakeModel
@@ -606,8 +682,6 @@ private struct EditorInspector: View {
                           templates: look.templates, showsPreview: false, showsLyricStyle: false)
             case .lyrics:
                 lyricsTab
-            case .clip:
-                ScrollView { clipTab.padding(16) }
             }
         }
     }
@@ -654,49 +728,6 @@ private struct EditorInspector: View {
                 .frame(maxHeight: .infinity)
         }
         .padding(16)
-    }
-
-    // MARK: Clip
-
-    private var clipTab: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            section("Length") {
-                Picker("Length", selection: Binding(get: { clip.length }, set: { clip.setLength($0) })) {
-                    ForEach(ClipModel.lengths, id: \.self) { Text("\(Int($0)) s").tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
-            section("Start") {
-                HStack(spacing: 6) {
-                    Button("−1 s") { clip.nudge(by: -1) }
-                        .accessibilityLabel("Start 1 second earlier")
-                    StartField(start: clip.start) { clip.setStart($0) }
-                    Button("+1 s") { clip.nudge(by: 1) }
-                        .accessibilityLabel("Start 1 second later")
-                }
-                Text("\(formatTenths(clip.start)) to \(formatTenths(clip.end)) · \(Int((clip.end - clip.start).rounded())) s")
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            section("Fades") {
-                Toggle("Fade in", isOn: Binding(get: { clip.fadeIn }, set: { clip.setFadeIn($0) }))
-                Toggle("Fade out", isOn: Binding(get: { clip.fadeOut }, set: { clip.setFadeOut($0) }))
-            }
-            section("Audio Source") {
-                if let source = clip.source {
-                    Text(source.title).lineLimit(2)
-                    Text("\(source.channel ?? "YouTube") · \(formatTime(source.durationSeconds))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Text("To use another song or video, search in the toolbar.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
