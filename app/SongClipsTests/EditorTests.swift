@@ -90,3 +90,22 @@ struct EditorTests {
         queue.cancel(job)
     }
 }
+
+/// Make Clip says why it is not available (hill climb C8).
+@Suite("Make Clip availability")
+struct MakeBlockerTests {
+    @Test func makeClipIsAvailableWhenTheAudioIsReady() {
+        #expect(EditorView.makeBlocker(hasQueue: true, hasSession: true, isReady: true, showsResults: false) == nil)
+    }
+
+    @Test func eachBlockerHasItsReason() {
+        #expect(EditorView.makeBlocker(hasQueue: false, hasSession: true, isReady: true, showsResults: false)
+                == "The app cannot make clips now.")
+        #expect(EditorView.makeBlocker(hasQueue: true, hasSession: false, isReady: false, showsResults: true)
+                == "Find a song and choose its audio first.")
+        #expect(EditorView.makeBlocker(hasQueue: true, hasSession: true, isReady: true, showsResults: true)
+                == "Choose Use This Audio, or go back to the clip, first.")
+        #expect(EditorView.makeBlocker(hasQueue: true, hasSession: true, isReady: false, showsResults: false)
+                == "The song audio is not ready yet.")
+    }
+}

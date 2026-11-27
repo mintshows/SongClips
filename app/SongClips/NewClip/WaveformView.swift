@@ -14,6 +14,8 @@ struct WaveformView: View {
 
     /// Seconds between the pointer and the clip start, fixed when a drag begins.
     @State private var dragOffset: Double?
+    /// True while the pointer is over the clip window.
+    @State private var overWindow = false
 
     var body: some View {
         GeometryReader { geo in
@@ -33,6 +35,17 @@ struct WaveformView: View {
                     .offset(x: x(start))
                     .allowsHitTesting(false)
 
+                // A grip at the top of the clip window shows that the window moves.
+                if x(length) >= 24 {
+                    Capsule()
+                        .fill(Color.accentColor)
+                        .frame(width: 18, height: 5)
+                        .overlay(Capsule().strokeBorder(.background, lineWidth: 1))
+                        .offset(x: x(start) + x(length) / 2 - 9, y: -2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+
                 if let playhead {
                     Rectangle()
                         .fill(Color.primary)
@@ -42,6 +55,16 @@ struct WaveformView: View {
                 }
             }
             .contentShape(Rectangle())
+            // An open hand over the clip window, a closed hand while it moves.
+            .pointerStyle(dragOffset != nil ? .grabActive : overWindow ? .grabIdle : nil)
+            .onContinuousHover { phase in
+                if case .active(let point) = phase {
+                    let time = Double(point.x / max(width, 1)) * total
+                    overWindow = time >= start && time <= start + length
+                } else {
+                    overWindow = false
+                }
+            }
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
@@ -82,7 +105,7 @@ struct WaveformView: View {
             let time = (Double(i) + 0.5) / Double(barCount) * waveform.duration
             let inWindow = time >= start && time < start + length
             let played = playhead.map { inWindow && time <= $0 } ?? false
-            let color: Color = played ? .primary : inWindow ? .accentColor : .secondary.opacity(0.4)
+            let color: Color = played ? .primary : inWindow ? .accentColor : .secondary.opacity(0.55)
             let rect = CGRect(x: CGFloat(i) * barWidth, y: (size.height - barHeight) / 2,
                               width: max(1, barWidth - 1), height: barHeight)
             context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(color))

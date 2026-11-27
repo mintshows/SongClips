@@ -192,8 +192,8 @@ struct EditorView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(.brand)
-            .disabled(queue == nil || session?.isReady != true || showsResults)
-            .help("Make the video. It renders in the background, and you can start the next clip at once (⌘↩)")
+            .disabled(makeBlocker != nil)
+            .help(makeBlocker ?? "Make the video. It renders in the background, and you can start the next clip at once (⌘↩)")
         }
         ToolbarItem(placement: .primaryAction) {
             Button {
@@ -203,6 +203,20 @@ struct EditorView: View {
             }
             .help(showsInspector ? "Hide the inspector" : "Show the inspector")
         }
+    }
+
+    /// Why Make Clip is not available now, for its help tag. Nil when it is available.
+    private var makeBlocker: String? {
+        EditorView.makeBlocker(hasQueue: queue != nil, hasSession: session != nil,
+                               isReady: session?.isReady == true, showsResults: showsResults)
+    }
+
+    static func makeBlocker(hasQueue: Bool, hasSession: Bool, isReady: Bool, showsResults: Bool) -> String? {
+        if !hasQueue { return "The app cannot make clips now." }
+        if !hasSession { return "Find a song and choose its audio first." }
+        if showsResults { return "Choose Use This Audio, or go back to the clip, first." }
+        if !isReady { return "The song audio is not ready yet." }
+        return nil
     }
 
     /// Saves the song and source in the library, then shows the clip of that song.
@@ -461,6 +475,12 @@ private struct EditorTimeline: View {
             }
             .accessibilityLabel("Start 1 second later")
             .help("Start 1 second later")
+            // The end of the clip window, so the range is clear without the waveform.
+            Text("– \(formatTenths(clip.end))")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .padding(.leading, 2)
+                .accessibilityLabel("Ends at \(formatTenths(clip.end))")
         }
         .fixedSize()
     }
