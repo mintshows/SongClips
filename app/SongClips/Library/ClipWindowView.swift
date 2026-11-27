@@ -46,9 +46,8 @@ struct ClipWindowView: View {
                                    sheet = LibrarySheet.makeAgain(summary, in: format, queue: queue, database: database)
                                },
                                onDelete: { model.delete(summary) },
-                               previewMaxHeight: 560)
-                    .frame(maxWidth: 680)
-                    .frame(maxWidth: .infinity)
+                               previewMaxHeight: 560,
+                               placement: .window)
             }
             .navigationTitle(summary.song.title)
             .navigationSubtitle(summary.song.artist)
