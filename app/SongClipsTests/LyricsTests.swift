@@ -179,8 +179,8 @@ struct LyricsTests {
     }
 }
 
-/// Look Up Again replaces the text. It asks first when the text has edits (S10).
-@Suite("Look Up Again warning")
+/// Look Up Lyrics Again replaces the text. It asks first when the text has edits (S10).
+@Suite("Look Up Lyrics Again warning")
 @MainActor
 struct LookUpWarningTests {
     @Test func textWithoutEditsLooksUpAtOnce() {
