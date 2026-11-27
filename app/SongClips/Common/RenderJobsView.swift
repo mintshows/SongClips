@@ -79,6 +79,8 @@ struct ProgressRing: View {
 struct RenderJobList: View {
     var queue: RenderQueue
     var onShow: (Int64) -> Void
+    /// The height of the rows, for the height of the list.
+    @State private var listHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -106,8 +108,10 @@ struct RenderJobList: View {
                             Divider()
                         }
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                 }
-                .frame(maxHeight: 360)
+                // As high as the jobs, so a short list leaves no empty band. A long list scrolls.
+                .frame(height: min(listHeight, 360))
             }
             // The note is only for a job that waits or runs.
             if !queue.activeJobs.isEmpty {
@@ -147,9 +151,12 @@ struct RenderJobRow: View {
                 Text("\(job.artist) · \(job.style.format.label)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 switch job.state {
                 case .waiting, .running:
+                    // The bar and the text show one value: the share of the whole job.
                     ProgressView(value: job.progress)
-                    Text(job.state == .running && !job.message.isEmpty ? job.message : job.stateText)
+                        .progressViewStyle(.linear)
+                    Text(job.progressText)
                         .font(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 case .done:
@@ -172,15 +179,11 @@ struct RenderJobRow: View {
     private var buttons: some View {
         switch job.state {
         case .waiting, .running:
-            Button {
-                queue.cancel(job)
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
-            .help("Stop this clip")
-            .accessibilityLabel("Cancel")
+            Button("Cancel") { queue.cancel(job) }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Cancel Render")
+                .accessibilityLabel("Cancel Render")
         case .done(let id):
             Button("Show in Library") { onShow(id) }
                 .help("Show the clip in the Library")
