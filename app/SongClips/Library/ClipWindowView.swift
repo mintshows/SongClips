@@ -47,6 +47,8 @@ struct ClipWindowView: View {
                                },
                                onDelete: { model.delete(summary) },
                                previewMaxHeight: 560,
+                               // At the default size (760 × 820), the posts and the recipe show under the video.
+                               previewHeightFraction: 0.55,
                                placement: .window)
             }
             .navigationTitle(summary.song.title)

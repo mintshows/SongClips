@@ -8,8 +8,6 @@ struct LibraryView: View {
     /// Opens New clip, for the empty library.
     var onNewClip: () -> Void
 
-    /// The detail panel. It comes back as it was when the app opens again (issue #72).
-    @SceneStorage("libraryShowsDetail") private var showsDetail = true
     @Environment(\.openWindow) private var openWindow
     /// The Share screen or the Make screen, in a sheet.
     @State private var sheet: LibrarySheet?
@@ -31,10 +29,18 @@ struct LibraryView: View {
     /// True when the Library has no clips and no clip renders now. Then the empty state shows.
     private var libraryIsEmpty: Bool { model.summaries.isEmpty && renderingJobs.isEmpty }
 
-    /// The detail panel shows as the user set it, but not next to the empty state.
+    /// True when the toolbar button opens and closes the detail panel: a clip is selected.
+    private var canToggleDetail: Bool {
+        LibraryInspector.canToggle(hasSelection: !model.selection.isEmpty, libraryIsEmpty: libraryIsEmpty)
+    }
+
+    /// The detail panel shows only while a clip is selected, as the user set it with the button.
     private var detailPresented: Binding<Bool> {
-        Binding(get: { showsDetail && !libraryIsEmpty },
-                set: { if !libraryIsEmpty { showsDetail = $0 } })
+        Binding(get: {
+                    LibraryInspector.isPresented(userShows: model.showsInspector, hasSelection: !model.selection.isEmpty,
+                                                 libraryIsEmpty: libraryIsEmpty)
+                },
+                set: { if canToggleDetail { model.showsInspector = $0 } })
     }
 
     var body: some View {
@@ -72,12 +78,12 @@ struct LibraryView: View {
             }
             ToolbarItem {
                 Button {
-                    showsDetail.toggle()
+                    model.showsInspector.toggle()
                 } label: {
                     Label("Details", systemImage: "sidebar.trailing")
                 }
-                .help("Show or hide the clip details")
-                .disabled(libraryIsEmpty)
+                .help(canToggleDetail ? "Show or hide the clip details" : "Select a clip to see its details")
+                .disabled(!canToggleDetail)
             }
         }
         .inspector(isPresented: detailPresented) {
@@ -94,7 +100,8 @@ struct LibraryView: View {
                     MultipleClipsView(summaries: model.selectedSummaries, actions: libraryActions)
                 } else {
                     ContentUnavailableView("No clip selected", systemImage: "film",
-                                           description: Text("Select a clip to see how it was made."))
+                                           description: Text("Select a clip to see how it was made.")
+                                               .foregroundStyle(.secondary))
                 }
             }
             .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
@@ -140,6 +147,7 @@ struct LibraryView: View {
                 Label("No clips yet", systemImage: "square.grid.2x2")
             } description: {
                 Text("The clips you make appear here.")
+                    .foregroundStyle(.secondary)
             } actions: {
                 Button("Make a Clip", action: onNewClip)
                     .buttonStyle(.borderedProminent)
@@ -703,8 +711,8 @@ struct ClipDetailView: View {
     var scrolls = true
     /// The highest the video can be. A clip window gives it more room.
     var previewMaxHeight: CGFloat = 420
-    /// The part of the pane height that the video can use, or nil for no limit. In the
-    /// Library detail panel the limit keeps the title and the posts in view.
+    /// The part of the pane height that the video can use, or nil for no limit. The limit keeps
+    /// the title and the posts in view: in the Library detail panel and in a clip window.
     var previewHeightFraction: CGFloat?
     var placement = Placement.panel
 
@@ -736,7 +744,7 @@ struct ClipDetailView: View {
                 case .window:
                     details
                         .frame(maxWidth: Self.windowColumnWidth(videoAspectRatio: player == nil ? 1 : aspectRatio,
-                                                                maxVideoHeight: previewMaxHeight) + 32)
+                                                                maxVideoHeight: previewHeightLimit) + 32)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -760,23 +768,28 @@ struct ClipDetailView: View {
     }
 
     private var details: some View {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: placement == .window ? 14 : 18) {
                 preview
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(summary.song.title).font(.title3.bold())
-                    Text("\(summary.song.artist) · \(summary.clip.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                        .foregroundStyle(.secondary)
+                // A clip window has the title and the artist in its title bar.
+                if placement == .panel {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(summary.song.title).font(.title3.bold())
+                        Text("\(summary.song.artist) · \(madeText)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                // The posts come first: a failed post and its next step stay in view in a short pane.
+                section("Posts") {
+                    PostHistoryList(summary: summary, library: library, onOpenShare: onPostToSites)
                 }
 
                 section("How it was made") {
+                    if placement == .window { row("Made", madeText) }
                     row("Source", sourceText)
                     row("Clip", clipText)
                     row("Look", lookText)
                     row("Files", filesText)
-                }
-
-                section("Posts") {
-                    PostHistoryList(summary: summary, library: library, onOpenShare: onPostToSites)
                 }
 
                 if summary.clip.caption?.isEmpty == false || !summary.clipLinks.urls.isEmpty {
@@ -826,8 +839,8 @@ struct ClipDetailView: View {
             VStack(spacing: 8) {
                 PlayerView(player: player, showsControls: placement == .panel)
                     .aspectRatio(aspectRatio, contentMode: .fit)
-                    // In a clip window, the column width sets the video size.
-                    .frame(maxHeight: placement == .panel ? previewHeightLimit : nil)
+                    // In a clip window, the column width sets the video size, within the height limit.
+                    .frame(maxHeight: previewHeightLimit)
                     .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 if placement == .window {
@@ -847,6 +860,10 @@ struct ClipDetailView: View {
     private var aspectRatio: CGFloat {
         guard let video = summary.render(.video), let w = video.width, let h = video.height, h > 0 else { return 9 / 16 }
         return CGFloat(w) / CGFloat(h)
+    }
+
+    private var madeText: String {
+        summary.clip.createdAt.formatted(date: .abbreviated, time: .shortened)
     }
 
     private var sourceText: String {

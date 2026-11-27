@@ -14,8 +14,9 @@ final class ShareModel {
 
     private(set) var summary: ClipSummary?
     var draft: ShareDraft
-    /// The draft as it is in the library. Nil when the library has no draft yet.
-    private var savedDraft: ShareDraft?
+    /// The draft as it was when the screen opened, or as it was saved last. A draft that nobody
+    /// changed is not saved.
+    private var savedDraft: ShareDraft
     /// The sites opened in the browser while this screen is open.
     private(set) var opened: Set<SocialSite> = []
     var message: String?
@@ -35,9 +36,14 @@ final class ShareModel {
         self.posting = posting ?? PostingCenter(database: database, accounts: accounts ?? AppAccounts(defaults: defaults))
         let summary = try? database.clipSummary(id: clipId)
         self.summary = summary
-        draft = ShareDraft(json: summary?.clip.shareDraft, defaults: defaults)
-        savedDraft = summary?.clip.shareDraft == nil ? nil : draft
+        let opened = ShareDraft(json: summary?.clip.shareDraft, defaults: defaults)
+        draft = opened
+        savedDraft = opened
         refreshAccounts()
+        // A site with the clip on it already is not checked, so the main button and its line
+        // name only the sites still to post to. The sites checked last for new clips stay as they are.
+        draft.sites = draft.sites.filter(needsPost(on:))
+        savedDraft = draft
     }
 
     /// Reads the logins again, for example after a login in Settings.
@@ -105,7 +111,7 @@ final class ShareModel {
 
     /// Saves the draft when it changed. A new draft that nobody changed is not saved.
     func saveDraft() {
-        guard draft != (savedDraft ?? ShareDraft(json: nil, defaults: defaults)) else { return }
+        guard draft != savedDraft else { return }
         do {
             try database.saveShareDraft(clipId: clipId, draft: draft)
             savedDraft = draft

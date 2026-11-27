@@ -76,8 +76,7 @@ struct PlayerControls: View {
 
             Text(position.elapsedText)
                 .foregroundStyle(.secondary)
-            Slider(value: scrubPosition, in: position.range, onEditingChanged: scrub)
-                .controlSize(.small)
+            Scrubber(value: scrubPosition, range: position.range, onEditingChanged: scrub)
                 .accessibilityLabel("Playback position")
                 .accessibilityValue("\(position.elapsedText) of \(position.durationText)")
             Text(position.durationText)
@@ -132,5 +131,92 @@ struct PlayerControls: View {
         let now = PlaybackPosition(seconds: player.currentTime().seconds,
                                    duration: itemDuration.isFinite && itemDuration > 0 ? itemDuration : fallbackDuration)
         if now != position { position = now }
+    }
+}
+
+/// The scrubber of `PlayerControls`. The track of the native slider is faint under a video
+/// (about 1.3:1), so this one draws the track in the secondary label color and the played part
+/// in the accent color. Drag or click to move, or use the arrow keys and VoiceOver.
+struct Scrubber: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var onEditingChanged: (Bool) -> Void = { _ in }
+
+    @State private var isDragging = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    private let thumbSize: CGFloat = 14
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let x = Self.fraction(of: value, in: range) * max(width - thumbSize, 0)
+            ZStack(alignment: .leading) {
+                Capsule().fill(.secondary)
+                    .frame(height: 4)
+                    .padding(.horizontal, thumbSize / 2)
+                Capsule().fill(.tint)
+                    .frame(width: x, height: 4)
+                    .padding(.leading, thumbSize / 2)
+                Circle()
+                    .fill(.white)
+                    .overlay(Circle().strokeBorder(.secondary, lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
+                    .frame(width: thumbSize, height: thumbSize)
+                    .offset(x: x)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    if !isDragging {
+                        isDragging = true
+                        onEditingChanged(true)
+                    }
+                    value = Self.value(atX: drag.location.x, width: width, thumbSize: thumbSize, range: range)
+                }
+                .onEnded { _ in
+                    isDragging = false
+                    onEditingChanged(false)
+                })
+        }
+        .frame(height: thumbSize + 4)
+        .opacity(isEnabled ? 1 : 0.5)
+        .focusable(interactions: .activate)
+        .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { press in
+            value = Self.step(value, by: press.key == .leftArrow ? -1 : 1, in: range)
+            return .handled
+        }
+        .accessibilityElement()
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: value = Self.step(value, by: 1, in: range)
+            case .decrement: value = Self.step(value, by: -1, in: range)
+            @unknown default: break
+            }
+        }
+    }
+
+    /// Where the value is on the track, from 0 to 1.
+    nonisolated static func fraction(of value: Double, in range: ClosedRange<Double>) -> Double {
+        let length = range.upperBound - range.lowerBound
+        guard length > 0, value.isFinite else { return 0 }
+        return min(max((value - range.lowerBound) / length, 0), 1)
+    }
+
+    /// The value at a point of the track. The thumb center can reach both ends, and a point
+    /// outside the track gives the end.
+    nonisolated static func value(atX x: CGFloat, width: CGFloat, thumbSize: CGFloat,
+                                  range: ClosedRange<Double>) -> Double {
+        let track = width - thumbSize
+        guard track > 0 else { return range.lowerBound }
+        let fraction = min(max((x - thumbSize / 2) / track, 0), 1)
+        return range.lowerBound + Double(fraction) * (range.upperBound - range.lowerBound)
+    }
+
+    /// One step of the arrow keys: a second, or a twentieth of a short range.
+    nonisolated static func step(_ value: Double, by steps: Int, in range: ClosedRange<Double>) -> Double {
+        let size = min(1, (range.upperBound - range.lowerBound) / 20)
+        return min(max(value + Double(steps) * size, range.lowerBound), range.upperBound)
     }
 }

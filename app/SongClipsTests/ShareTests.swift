@@ -189,6 +189,29 @@ struct ShareTests {
         #expect(done.plan == "The clip is posted on all checked sites.")
     }
 
+    @MainActor @Test func aSiteWithThePostIsNotChecked() throws {
+        let (db, id) = try libraryWithClip()
+        let name = "ShareTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        ShareDefaults.set([.bluesky, .mastodon, .x], in: defaults)
+        try db.savePost(Post(clipId: id, platform: "bluesky", status: .posted, url: "https://bsky.app/p/1"))
+        try db.markPosted(clipId: id, site: .x)
+        try db.savePost(Post(clipId: id, platform: "mastodon", status: .failed, error: "No"))
+
+        let model = ShareModel(clipId: id, database: db, defaults: defaults, accounts: FakeAccounts(names: [:]))
+        // A failed post is still to do, so its site stays checked.
+        #expect(model.draft.sites == [.mastodon])
+        #expect(model.scope.done.isEmpty)
+        // The sites for the next clip do not change, and the screen saves nothing by itself.
+        #expect(ShareDefaults.sites(in: defaults) == [.bluesky, .mastodon, .x])
+        model.saveDraft()
+        #expect(try db.clipSummary(id: id)?.clip.shareDraft == nil)
+        // The user can check a posted site again.
+        model.setSelected(.bluesky, true)
+        #expect(model.scope.done == [.bluesky])
+    }
+
     @MainActor @Test func anUnchangedDraftIsNotSaved() throws {
         let (db, id) = try libraryWithClip()
         let model = ShareModel(clipId: id, database: db, accounts: FakeAccounts(names: [:]))
