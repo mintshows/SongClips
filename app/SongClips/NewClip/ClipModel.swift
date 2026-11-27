@@ -32,6 +32,8 @@ final class ClipModel: UndoRegistering {
     enum Phase: Equatable {
         case loading(String)
         case downloading(Double?)
+        /// The user stopped the download. Download Again starts it again.
+        case stopped
         case ready
         case failed(String)
     }
@@ -69,9 +71,18 @@ final class ClipModel: UndoRegistering {
     /// The lyrics timing when a drag of the lyric lane began (issue #70). One drag is one undo action.
     @ObservationIgnored private var lyricsDragOrigin: Double?
 
-    init(target: ClipTarget, database: AppDatabase) {
+    /// Gets the audio file of a video: the YouTube ID, the URL and a progress callback.
+    typealias Download = @Sendable (String, String, (@Sendable (Double) -> Void)?) async throws -> URL
+    private let download: Download
+    /// The download that runs now, so that Cancel Download can stop it.
+    @ObservationIgnored private var downloadTask: Task<URL, Error>?
+
+    /// `download` is for tests. The app gets the audio with yt-dlp.
+    init(target: ClipTarget, database: AppDatabase,
+         download: @escaping Download = { try await AudioCache.audioFile(videoID: $0, url: $1, onProgress: $2) }) {
         self.target = target
         self.database = database
+        self.download = download
     }
 
     var duration: Double { waveform.duration }
@@ -103,10 +114,27 @@ final class ClipModel: UndoRegistering {
                 file = AppInfo.fileURL(forLibraryPath: path)
             } else {
                 phase = .downloading(nil)
-                file = try await AudioCache.audioFile(videoID: source.youtubeId, url: source.url) { [weak self] value in
-                    Task { @MainActor in
-                        if case .downloading = self?.phase { self?.phase = .downloading(value) }
+                let download = self.download
+                let (id, url) = (source.youtubeId, source.url)
+                let task = Task<URL, Error> {
+                    try await download(id, url) { [weak self] value in
+                        Task { @MainActor in
+                            if case .downloading = self?.phase { self?.phase = .downloading(value) }
+                        }
                     }
+                }
+                downloadTask = task
+                defer { downloadTask = nil }
+                do {
+                    // The download stops when the window closes too.
+                    file = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+                } catch {
+                    // Cancel Download, not a closed window.
+                    if task.isCancelled && !Task.isCancelled {
+                        phase = .stopped
+                        return
+                    }
+                    throw error
                 }
                 var updated = source
                 updated.audioPath = AudioCache.libraryPath(forVideo: source.youtubeId)
@@ -139,6 +167,12 @@ final class ClipModel: UndoRegistering {
         phase = .ready
     }
     #endif
+
+    /// Stops the audio download. The preview and the look stay as they are.
+    func cancelDownload() {
+        guard case .downloading = phase else { return }
+        downloadTask?.cancel()
+    }
 
     func retry() async {
         phase = .loading("Loading…")

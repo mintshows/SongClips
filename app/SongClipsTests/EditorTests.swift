@@ -16,6 +16,42 @@ struct EditorTests {
         model.prepareForTests(waveform: Waveform(levels: [Float](repeating: 0.5, count: 200), duration: 200))
     }
 
+    /// A download that waits until it is cancelled. No network.
+    private static let waitingDownload: ClipModel.Download = { _, _, _ in
+        try await Task.sleep(for: .seconds(60))
+        throw CancellationError()
+    }
+
+    private func waitForDownload(_ model: ClipModel) async {
+        for _ in 0..<10_000 {
+            if case .downloading = model.phase { return }
+            await Task.yield()
+        }
+    }
+
+    @Test func cancelDownloadStopsTheDownload() async throws {
+        let database = try AppDatabase.inMemory()
+        let model = ClipModel(target: try target(in: database), database: database, download: Self.waitingDownload)
+        let prepare = Task { await model.prepare() }
+        await waitForDownload(model)
+        #expect(model.phase == .downloading(nil))
+
+        model.cancelDownload()
+        await prepare.value
+        #expect(model.phase == .stopped)
+    }
+
+    @Test func aClosedWindowStopsTheDownloadWithoutTheStoppedState() async throws {
+        let database = try AppDatabase.inMemory()
+        let model = ClipModel(target: try target(in: database), database: database, download: Self.waitingDownload)
+        let prepare = Task { await model.prepare() }
+        await waitForDownload(model)
+
+        prepare.cancel()
+        await prepare.value
+        #expect(model.phase == .loading("Loading…"))
+    }
+
     @Test func eachNewClipOpensItsOwnWindow() {
         // openWindow brings an open window to the front when the value is the same.
         #expect(EditorRequest() != EditorRequest())
