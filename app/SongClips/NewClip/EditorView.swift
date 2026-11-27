@@ -286,10 +286,13 @@ private struct EditorClipView: View {
         // cancel the tasks and start them again.
         ZStack {
             switch clip.phase {
-            case .loading(let message):
-                ProgressView(message).frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .downloading(let progress):
-                downloading(progress)
+            case .loading, .downloading, .stopped:
+                // The preview and the Look inspector work while the audio loads (S08).
+                VStack(spacing: 0) {
+                    preview
+                    Divider()
+                    audioStatus
+                }
             case .failed(let message):
                 ContentUnavailableView {
                     Label("The audio is not available", systemImage: "exclamationmark.triangle")
@@ -340,19 +343,50 @@ private struct EditorClipView: View {
         .environment(\.editLyrics, { if clip.song != nil { showsLyrics = true } })
     }
 
-    private func downloading(_ progress: Double?) -> some View {
-        VStack(spacing: 12) {
-            if let progress {
-                ProgressView(value: progress).frame(width: 280)
-            } else {
+    /// The state of the song audio, where the waveform shows when the audio is ready.
+    private var audioStatus: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch clip.phase {
+            case .downloading(let progress):
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Downloading the song audio…").font(.headline)
+                    Spacer()
+                    if let progress {
+                        Text(progress.formatted(.percent.precision(.fractionLength(0))))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("Cancel Download") { clip.cancelDownload() }
+                        .help("Stop the download. You can start it again.")
+                }
+                ProgressView(value: progress)
+                    .progressViewStyle(.linear)
+                Text("This happens once per song. The app keeps the audio for later clips. You can choose the look now.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            case .stopped:
+                HStack(alignment: .firstTextBaseline) {
+                    Label("The download is stopped.", systemImage: "stop.circle")
+                        .font(.headline)
+                    Spacer()
+                    Button("Download Again") { Task { await clip.retry() } }
+                        .buttonStyle(.borderedProminent)
+                }
+                Text("The editor needs the song audio for the waveform and the clip.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            case .loading(let message):
+                Text(message).font(.headline)
                 ProgressView()
+                    .progressViewStyle(.linear)
+            case .ready, .failed:
+                EmptyView()
             }
-            Text("Downloading the song audio…")
-            Text("This happens once per song. The app keeps the audio for later clips.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: 620, alignment: .leading)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity, minHeight: 180)
     }
 
     // MARK: Preview
@@ -362,7 +396,8 @@ private struct EditorClipView: View {
         return GeometryReader { box in
             let height = min(box.size.height, box.size.width / style.format.aspectRatio)
             ClipFramePreview(content: session.content, style: style, height: max(height, 80),
-                             seconds: clip.end - clip.start,
+                             // Before the audio is ready, the song has no length yet.
+                             seconds: clip.phase == .ready ? clip.end - clip.start : clip.length,
                              clock: clip.isPlaying ? clip.playhead - clip.start : nil)
                 .frame(width: box.size.width, height: box.size.height)
         }
