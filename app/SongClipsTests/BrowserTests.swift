@@ -93,6 +93,34 @@ struct BrowserTests {
         #expect(model.postText.isEmpty)
     }
 
+    @MainActor @Test func clipMenuChoosesAClipOrNone() throws {
+        let (db, summary) = try libraryWithClip()
+        let model = BrowserModel(database: db)
+        model.choose(clipId: summary.clip.id, in: [summary])
+        #expect(model.clip == summary)
+        #expect(BrowserModel.menuTitle(of: summary) == "A – S")
+        model.choose(clipId: nil, in: [summary])
+        #expect(model.clipId == nil)
+        #expect(model.clip == nil)
+        model.choose(clipId: 999, in: [summary])
+        #expect(model.clipId == nil)
+    }
+
+    @MainActor @Test func clipMenuKeepsAnOlderChosenClip() throws {
+        let (db, summary) = try libraryWithClip()
+        let model = BrowserModel(database: db)
+        var newer = summary
+        newer.clip.id = 1000
+        #expect(model.menuClips(from: [newer, summary], limit: 1).map(\.clip.id) == [1000])
+        model.choose(summary)
+        #expect(model.menuClips(from: [newer, summary], limit: 1).map(\.clip.id) == [1000, summary.clip.id])
+        #expect(model.menuClips(from: [summary, newer], limit: 1).map(\.clip.id) == [summary.clip.id])
+    }
+
+    @Test func onlyTheXTabShowsItsLogoWithoutTheName() {
+        #expect(SocialSite.builtInBrowserSites.filter(\.logoShowsName) == [.x])
+    }
+
     @MainActor @Test func markPostedKeepsTheAddress() throws {
         let (db, summary) = try libraryWithClip()
         let model = BrowserModel(database: db)

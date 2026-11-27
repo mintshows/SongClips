@@ -11,9 +11,18 @@ struct BlueskyAccountSection: View {
     var body: some View {
         Section {
             if handle.isEmpty {
+                NotLoggedInRow()
                 TextField("Handle", text: $identifier, prompt: Text("name.bsky.social"))
                     .textContentType(.username)
                 SecureField("App password", text: $password, prompt: Text("xxxx-xxxx-xxxx-xxxx"))
+                // The help for the app password is next to its field, not in the footer.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Use an app password, not the password of your account. The app keeps it in the Keychain.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Link("Make an app password in Bluesky", destination: URL(string: "https://bsky.app/settings/app-passwords")!)
+                }
+                .font(.caption)
                 HStack {
                     if let errorMessage {
                         Text(errorMessage).font(.caption).foregroundStyle(.orange)
@@ -41,16 +50,11 @@ struct BlueskyAccountSection: View {
                 Text("Bluesky")
             }
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(handle.isEmpty
-                     ? "With a login, the Share screen posts the clip to Bluesky directly. Use an app password, not the password of your account. The app keeps it in the Keychain."
-                     : "The Share screen posts the clip to this account directly. The app password is in the Keychain.")
-                    .foregroundStyle(.secondary)
-                if handle.isEmpty {
-                    Link("Make an app password in Bluesky", destination: URL(string: "https://bsky.app/settings/app-passwords")!)
-                }
-            }
-            .font(.caption)
+            Text(handle.isEmpty
+                 ? "With a login, the Share screen posts the clip to Bluesky directly."
+                 : "The Share screen posts the clip to this account directly. The app password is in the Keychain.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -92,6 +96,7 @@ struct MastodonAccountSection: View {
     var body: some View {
         Section {
             if account.isEmpty || accountServer.isEmpty {
+                NotLoggedInRow()
                 TextField("Server", text: $server, prompt: Text(MastodonServer.fallback))
                 HStack {
                     if let errorMessage {
@@ -160,6 +165,15 @@ struct MastodonAccountSection: View {
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+/// The Account row of a service without a login. With a login, the row shows the account.
+private struct NotLoggedInRow: View {
+    var body: some View {
+        LabeledContent("Account") {
+            Text("Not logged in").foregroundStyle(.secondary)
         }
     }
 }

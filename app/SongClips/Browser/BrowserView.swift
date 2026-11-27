@@ -25,6 +25,8 @@ struct BrowserView: View {
                 .overlay(alignment: .bottomTrailing) { NoticeView(tab: tab).padding(16) }
         }
         .navigationTitle("Post in Browser")
+        // The Library sets no subtitle, so the subtitle goes away with this screen.
+        .navigationSubtitle(model.clip.map(BrowserModel.menuTitle(of:)) ?? "")
         .onAppear {
             model.update(summaries: summaries)
             tab.loadHomeIfEmpty()
@@ -58,7 +60,7 @@ private struct ClipBar: View {
                     .help("Drag the video into the page")
                     .accessibilityLabel("Clip video. Drag it into the page.")
                 VStack(alignment: .leading, spacing: 2) {
-                    clipMenu(title: "\(clip.song.artist) – \(clip.song.title)")
+                    clipPicker
                     Text("When the site asks for a file, the app gives it this clip. You can also drag the cover into the page.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -82,7 +84,7 @@ private struct ClipBar: View {
             } else {
                 Image(systemName: "film").font(.title2).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    clipMenu(title: "Choose a Clip")
+                    clipPicker
                     Text("Choose the clip to post. Or open a site from the Share screen of a clip.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -100,18 +102,20 @@ private struct ClipBar: View {
         }
     }
 
-    private func clipMenu(title: String) -> some View {
-        Menu {
-            ForEach(summaries.prefix(30), id: \.clip.id) { summary in
-                Button("\(summary.song.artist) – \(summary.song.title)") { model.choose(summary) }
+    /// A standard popup button with the clips. "None" is for no clip.
+    private var clipPicker: some View {
+        Picker("Clip:", selection: Binding(get: { model.clipId },
+                                           set: { model.choose(clipId: $0, in: summaries) })) {
+            Text("None").tag(Int64?.none)
+            Divider()
+            ForEach(model.menuClips(from: summaries), id: \.clip.id) { summary in
+                Text(BrowserModel.menuTitle(of: summary)).tag(summary.clip.id)
             }
-        } label: {
-            Text(title).font(.headline)
         }
-        .menuStyle(.borderlessButton)
+        .pickerStyle(.menu)
         .fixedSize()
         .disabled(summaries.isEmpty)
-        .help("Choose another clip")
+        .help("Choose the clip to post")
     }
 
     @ViewBuilder private var markButton: some View {
@@ -172,6 +176,7 @@ private struct MarkPostedSheet: View {
 /// The site tabs, with the post status of the clip on each site.
 private struct SiteTabs: View {
     @Bindable var model: BrowserModel
+    @State private var showsLoginHelp = false
 
     var body: some View {
         HStack(spacing: 4) {
@@ -182,7 +187,7 @@ private struct SiteTabs: View {
                 } label: {
                     HStack(spacing: 6) {
                         SiteIcon(site: site, size: 15)
-                        Text(site.name)
+                        if !site.logoShowsName { Text(site.name) }
                         if model.clip != nil {
                             if model.isPosted(on: site) {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -200,13 +205,26 @@ private struct SiteTabs: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help(site.logoShowsName ? site.name : "")
+                .accessibilityLabel(accessibilityLabel(for: site))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
+            HelpLink { showsLoginHelp = true }
+                .controlSize(.small)
+                .help("About the logins")
+                .popover(isPresented: $showsLoginHelp, arrowEdge: .bottom) {
+                    Text("You stay logged in to each site between launches.")
+                        .padding()
+                }
+                .padding(.leading, 6)
             Spacer()
-            Text("You stay logged in to each site between launches.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
+    }
+
+    /// The name of the site, and the post status when a clip is chosen.
+    private func accessibilityLabel(for site: SocialSite) -> String {
+        guard model.clip != nil else { return site.name }
+        return "\(site.name), \(model.isPosted(on: site) ? "posted" : "not posted")"
     }
 }
 
