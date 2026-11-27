@@ -126,6 +126,10 @@ enum ClipRenderer {
         guard reader.startReading() else { throw Failed(reason: reader.error?.localizedDescription ?? "the audio was not readable.") }
         writer.startSession(atSourceTime: .zero)
 
+        #if DEBUG
+        // Test hook: -SCRenderFrameDelay 50 waits 50 ms after each frame, so a capture can show a running render.
+        let frameDelay = UserDefaults.standard.integer(forKey: "SCRenderFrameDelay")
+        #endif
         // The writer wants video and audio in turns, so one loop feeds both inputs.
         var nextFrame = 0
         var audioDone = false
@@ -149,6 +153,9 @@ enum ClipRenderer {
                     progress(Double(nextFrame) / Double(frameCount))
                 }
                 if nextFrame == frameCount { video.markAsFinished() }
+                #if DEBUG
+                if frameDelay > 0 { try? await Task.sleep(for: .milliseconds(frameDelay)) }
+                #endif
             }
             if !audioDone && sound.isReadyForMoreMediaData {
                 if let buffer = samples.copyNextSampleBuffer() {
