@@ -49,6 +49,10 @@ struct ContentView: View {
     @SceneStorage("selectedClip") private var storedClip = 0
     @SceneStorage("librarySearch") private var storedSearch = ""
     @State private var didRestore = false
+    /// Selects each clip that is done rendering (issue #89).
+    @State private var newClips = NewClipSelection()
+    /// A done clip to select when the Library has its record.
+    @State private var pendingNewClip: Int64?
 
     init(database: AppDatabase, posting: PostingCenter) {
         self.database = database
@@ -137,6 +141,14 @@ struct ContentView: View {
         }
         .onChange(of: library.summaries, initial: true) { _, summaries in
             if !summaries.isEmpty { SpotlightIndex.shared.update(with: summaries) }
+            if let id = pendingNewClip, summaries.contains(where: { $0.clip.id == id }) {
+                pendingNewClip = nil
+                library.selectedClipID = id
+            }
+        }
+        .onChange(of: renders?.jobs.map(\.selectionMark) ?? []) { old, new in
+            guard let id = newClips.update(from: old, to: new, selection: library.selection) else { return }
+            selectNewClip(id, job: renders?.jobs.first { $0.clipId == id })
         }
         .task { await library.observe() }
         .task {
@@ -228,6 +240,23 @@ struct ContentView: View {
         Label(filter.title, systemImage: filter.symbol)
             .badge(library.count(for: filter))
             .tag(SidebarItem.library(filter))
+    }
+
+    /// Selects a clip that is done rendering. When the Library shows a group or a search that
+    /// hides the new clip, it goes to All Clips. Another place in the sidebar stays.
+    private func selectNewClip(_ id: Int64, job: RenderJob?) {
+        if case .library(let filter) = selection, let job {
+            let words = library.searchText.split(whereSeparator: \.isWhitespace)
+            let text = "\(job.title) \(job.artist)"
+            if !words.allSatisfy({ text.localizedStandardContains($0) }) { library.searchText = "" }
+            if !filter.includes(job) { selection = .library(.all) }
+        }
+        if library.summaries.contains(where: { $0.clip.id == id }) {
+            library.selectedClipID = id
+        } else {
+            // The library reads the new record a moment after the job is done.
+            pendingNewClip = id
+        }
     }
 
     /// Opens the Library and selects the clip, for example after a click on a notification.
