@@ -28,6 +28,11 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
         self.site = site
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
+        #if DEBUG
+        // Test hook: -SCBrowserPrivate YES uses an empty web store that is not saved, so a
+        // capture never shows the logins of the user.
+        if UserDefaults.standard.bool(forKey: "SCBrowserPrivate") { configuration.websiteDataStore = .nonPersistent() }
+        #endif
         // Some sites refuse a browser without a Safari version in the user agent.
         configuration.applicationNameForUserAgent = BrowserIdentity.applicationName
         configuration.preferences.isElementFullscreenEnabled = true

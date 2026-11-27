@@ -309,6 +309,14 @@ private struct EditorClipView: View {
             if (note.object as? EditorSession) === session, clip.song != nil { showsLyrics = true }
         }
         .onChange(of: isCovered) { _, covered in if covered { clip.stop() } }
+        #if DEBUG
+        // Test hook: -SCOpenLyrics YES opens the Lyrics sheet when the lyrics are loaded.
+        .onChange(of: session.lyrics.phase) { _, phase in
+            if UserDefaults.standard.bool(forKey: "SCOpenLyrics"), phase != .searching, phase != .idle, clip.song != nil {
+                showsLyrics = true
+            }
+        }
+        #endif
         .onDisappear { clip.stop() }
         .registersUndo(in: [session.clip, session.lyrics, session.look])
         .environment(\.editLyrics, { if clip.song != nil { showsLyrics = true } })
