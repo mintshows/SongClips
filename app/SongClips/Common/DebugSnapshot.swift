@@ -5,6 +5,8 @@ import AppKit
 /// `-SCSnapshotDelay` seconds (default 6). It works when the screen is asleep or locked.
 /// `-SCSnapshotWindow "title"` takes the window with that title in place of the first window.
 /// `-SCSnapshotSize 900x600` makes the window this size first. The window keeps its minimum size.
+/// `-SCActivate YES` makes the app active and the window key first, so a window capture shows an
+/// active window. `-SCSnapshot none` does the window steps and saves no picture.
 enum DebugSnapshot {
     @MainActor
     static func scheduleIfRequested() {
@@ -22,6 +24,14 @@ enum DebugSnapshot {
                 window.setContentSize(NSSize(width: size[0], height: size[1]))
                 try? await Task.sleep(for: .seconds(1.5))
             }
+            if UserDefaults.standard.bool(forKey: "SCActivate") {
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+                // A sheet on the window becomes the key window.
+                window.attachedSheet?.makeKey()
+                try? await Task.sleep(for: .seconds(0.5))
+            }
+            guard path != "none" else { return }
             guard let view = window.contentView?.superview ?? window.contentView,
                   let layer = view.layer else { return }
             // CALayer.render also draws layer-backed SwiftUI content, which cacheDisplay leaves out.
