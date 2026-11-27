@@ -70,3 +70,75 @@ extension ClipSummary {
         posts(on: site).lazy.compactMap { $0.url.flatMap(URL.init(string:)) }.first
     }
 }
+
+/// The next step for a post that needs attention in the Library. The cause of the failure
+/// chooses the step, so the message and the button agree.
+struct PostRecovery: Equatable, Sendable {
+    enum Action: Equatable, Sendable {
+        /// The site has no direct posting. The Share screen opens, to post in a browser.
+        case postInBrowser
+        /// Settings opens, to log in to the site.
+        case logIn
+        /// The library has no caption for the post. The Share screen opens.
+        case openShare
+        /// The app posts the clip again.
+        case retry
+        /// The clip post is on the site. The app sends only the reply again.
+        case retryReply
+
+        var title: String {
+            switch self {
+            case .postInBrowser: "Post Again…"
+            case .logIn: "Log In…"
+            case .openShare: "Retry…"
+            case .retry: "Retry"
+            case .retryReply: "Post the Reply Again"
+            }
+        }
+    }
+
+    /// The cause in one line. Nil when the error from the site tells the cause.
+    var cause: String?
+    /// The button for the next step.
+    var action: Action
+    /// A second button, for the step after the first. After a new login, the user can retry.
+    var then: Action?
+
+    /// Chooses the step from the failure and the login state. `isLoggedIn` is true when the app
+    /// has an account for the site. `needsShareScreen` is true when the library has no caption.
+    static func choose(site: SocialSite, status: SitePostStatus, isLoggedIn: Bool,
+                       needsShareScreen: Bool) -> PostRecovery {
+        guard site.supportsDirectPosting else { return PostRecovery(action: .postInBrowser) }
+        guard isLoggedIn else {
+            return PostRecovery(cause: "Log in to \(site.name) to post directly.", action: .logIn)
+        }
+        var retry = Action.retry
+        if needsShareScreen {
+            retry = .openShare
+        } else if case .replyFailed = status {
+            retry = .retryReply
+        }
+        if let error = status.error, isLoginError(error, site: site) {
+            return PostRecovery(cause: "\(site.name) did not accept the login. Log in again, then retry.",
+                                action: .logIn, then: retry)
+        }
+        return PostRecovery(action: retry)
+    }
+
+    /// True when the error says that the login is missing or not valid now, for example an
+    /// expired token. Other errors, such as a server or network error, are false.
+    static func isLoginError(_ error: String, site: SocialSite) -> Bool {
+        error == NotLoggedIn(site: site).errorDescription
+            || error.range(of: #"HTTP 401\b"#, options: .regularExpression) != nil
+    }
+}
+
+extension SitePostStatus {
+    /// The error that the library keeps for the failure.
+    var error: String? {
+        switch self {
+        case .replyFailed(let error), .failed(let error): error
+        case .posted, .marked, .notFinished: nil
+        }
+    }
+}

@@ -83,9 +83,9 @@ struct RenderJobList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Clips").font(.headline)
+                Text("Render Jobs").font(.headline)
                 Spacer()
-                Button("Clear") { queue.clearFinished() }
+                Button("Clear Finished") { queue.clearFinished() }
                     .disabled(!queue.jobs.contains { !$0.isActive })
                     .help("Remove the finished clips from this list")
             }
@@ -109,12 +109,19 @@ struct RenderJobList: View {
                 }
                 .frame(maxHeight: 360)
             }
-            Text("Clips render one after the other. You can start the next clip now.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(14)
+            // The note is only for a job that waits or runs.
+            if !queue.activeJobs.isEmpty {
+                Text("Clips render one at a time. You can start the next clip now.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+            }
         }
         .frame(width: 360)
+        // A solid background, so bright artwork behind the popover does not show through.
+        .background(.background)
     }
 }
 
@@ -146,13 +153,9 @@ struct RenderJobRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 case .done:
-                    Label("Saved in the library", systemImage: "checkmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.green)
+                    JobStatusLabel(text: "Saved in the library", systemImage: "checkmark.circle.fill", color: .green)
                 case .failed(let message):
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    JobStatusLabel(text: message, systemImage: "xmark.octagon.fill", color: .red)
                         .lineLimit(3)
                         .textSelection(.enabled)
                 case .cancelled:
@@ -179,10 +182,26 @@ struct RenderJobRow: View {
             .help("Stop this clip")
             .accessibilityLabel("Cancel")
         case .done(let id):
-            Button("Show") { onShow(id) }
+            Button("Show in Library") { onShow(id) }
                 .help("Show the clip in the Library")
         case .failed, .cancelled:
             Button("Try Again") { queue.tryAgain(job) }
         }
+    }
+}
+
+/// The result of a job: the text in a semantic color, and the color only on the symbol.
+private struct JobStatusLabel: View {
+    var text: String
+    var systemImage: String
+    var color: Color
+
+    var body: some View {
+        Label {
+            Text(text).foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: systemImage).foregroundStyle(color)
+        }
+        .font(.caption)
     }
 }

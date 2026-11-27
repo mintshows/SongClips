@@ -109,9 +109,12 @@ private struct PostHistoryRow: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if step == nil, status?.needsAttention == true, let library {
-                retryButton(library)
-                    .controlSize(.small)
+            if step == nil, let library, let recovery {
+                HStack(spacing: 8) {
+                    button(recovery.action, library)
+                    if let then = recovery.then { button(then, library) }
+                }
+                .controlSize(.small)
             }
         }
         .font(.callout)
@@ -133,35 +136,45 @@ private struct PostHistoryRow: View {
         }
     }
 
-    /// The date of the post, or what went wrong.
+    /// The next step for a post that needs attention. Nil for a post that is online.
+    private var recovery: PostRecovery? {
+        guard let status, status.needsAttention, let library else { return nil }
+        return PostRecovery.choose(site: site, status: status, isLoggedIn: isLoggedIn,
+                                   needsShareScreen: library.needsShareScreen(summary, on: site))
+    }
+
+    /// The date of the post, or what went wrong. A missing login replaces the error of the
+    /// site, so the text agrees with the button. The status label keeps that error as help.
     private var detail: String? {
+        let cause = recovery?.cause
         switch status {
-        case .posted(let date): date.map { $0.formatted(date: .abbreviated, time: .shortened) }
-        case .marked(let date): "Posted in a browser" + (date.map { " · \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "")
-        case .replyFailed(let error): "The clip post is online. The reply with the links is not. " + (error ?? "")
-        case .failed(let error): error
-        case .notFinished: SitePostStatus.notFinishedHelp(site)
-        case nil: nil
+        case .posted(let date): return date.map { $0.formatted(date: .abbreviated, time: .shortened) }
+        case .marked(let date): return "Posted in a browser" + (date.map { " · \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "")
+        case .replyFailed(let error): return "The clip post is online. The reply with the links is not. " + (cause ?? error ?? "")
+        case .failed(let error): return cause ?? error
+        case .notFinished: return SitePostStatus.notFinishedHelp(site) + (cause.map { " " + $0 } ?? "")
+        case nil: return nil
         }
     }
 
-    @ViewBuilder
-    private func retryButton(_ library: LibraryModel) -> some View {
-        let replyOnly = summary.isClipPosted(on: site)
-        if !site.supportsDirectPosting {
-            Button("Post Again…", action: onOpenShare)
-                .help("Open the Share screen to post the clip to \(site.name) in a browser")
-        } else if !isLoggedIn {
-            Button("Log In to Retry…") { openSettings() }
-                .help("Log in to \(site.name) in Settings, then retry")
-        } else if library.needsShareScreen(summary, on: site) {
-            Button("Retry…", action: onOpenShare)
-                .help("Open the Share screen to write the caption, then post again")
-        } else {
-            Button(replyOnly ? "Post the Reply Again" : "Retry") {
-                Task { await library.retry(summary, on: site) }
+    private func button(_ action: PostRecovery.Action, _ library: LibraryModel) -> some View {
+        Button(action.title) {
+            switch action {
+            case .postInBrowser, .openShare: onOpenShare()
+            case .logIn: openSettings()
+            case .retry, .retryReply: Task { await library.retry(summary, on: site) }
             }
-            .help(replyOnly ? "Send the reply with the links under the clip post" : "Post the clip to \(site.name) again")
+        }
+        .help(help(action))
+    }
+
+    private func help(_ action: PostRecovery.Action) -> String {
+        switch action {
+        case .postInBrowser: "Open the Share screen to post the clip to \(site.name) in a browser"
+        case .logIn: "Log in to \(site.name) in Settings"
+        case .openShare: "Open the Share screen to write the caption, then post again"
+        case .retry: "Post the clip to \(site.name) again"
+        case .retryReply: "Send the reply with the links under the clip post"
         }
     }
 
