@@ -107,6 +107,13 @@ struct LyricRowsTests {
         #expect(LyricRows.unreadableTimeLines(in: "[00:01.00]A\nPlain") == [])
     }
 
+    @Test func anEmptyEndLineDoesNotCountForTheTimeOrder() {
+        // LRCLIB data: the empty line that ends the song comes before the time of the last line.
+        let rows = LyricRows(text: "[04:55.60]Hit the bottom\n[05:02.10]Escape\n[05:01.65] ")
+        #expect(rows.isInTimeOrder)
+        #expect(!LyricRows(text: "[05:02.10]Escape\n[05:01.65]Late line").isInTimeOrder)
+    }
+
     @Test func unsortedRowsKeepTheirOrderUntilSorted() {
         var rows = LyricRows(text: "Intro note\n[00:30.00]C\nAfter C\n[00:10.00]A\n[00:20.00]B")
         #expect(!rows.isInTimeOrder)
