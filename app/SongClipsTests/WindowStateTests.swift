@@ -29,4 +29,32 @@ struct WindowStateTests {
     @Test func theClipWindowHasItsOwnShortcut() {
         #expect(AppShortcut.openClipWindow.shortcut == .init(.downArrow, modifiers: .command), "As Open in Finder")
     }
+
+    @Test func theClipWindowColumnHasTheWidthOfTheVideo() {
+        #expect(ClipDetailView.windowColumnWidth(videoAspectRatio: 1, maxVideoHeight: 560) == 560)
+        #expect(ClipDetailView.windowColumnWidth(videoAspectRatio: 9 / 16, maxVideoHeight: 560) == 320,
+                "A tall video does not make the details too narrow")
+        #expect(ClipDetailView.windowColumnWidth(videoAspectRatio: 16 / 9, maxVideoHeight: 560) == 680,
+                "A wide video does not make the column too wide")
+    }
+
+    @Test func thePlayerControlsShowTheTimeAndTheEnd() {
+        let middle = PlaybackPosition(seconds: 12.7, duration: 30)
+        #expect(middle.elapsedText == "0:12")
+        #expect(middle.durationText == "0:30")
+        #expect(!middle.isAtEnd)
+        #expect(middle.range == 0...30)
+
+        #expect(PlaybackPosition(seconds: 29.95, duration: 30).isAtEnd, "Play starts again from the start")
+        #expect(PlaybackPosition(seconds: 31, duration: 30).seconds == 30, "The position stays inside the video")
+    }
+
+    @Test func anUnknownLengthGivesAScrubberThatWorks() {
+        let unknown = PlaybackPosition(seconds: .nan, duration: .nan)
+        #expect(unknown.seconds == 0)
+        #expect(unknown.duration == 0)
+        #expect(!unknown.isAtEnd)
+        #expect(unknown.range.upperBound > 0)
+        #expect(unknown.elapsedText == "0:00")
+    }
 }

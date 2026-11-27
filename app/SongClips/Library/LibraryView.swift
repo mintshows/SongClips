@@ -711,14 +711,41 @@ struct ClipDetailView: View {
     /// The part of the pane height that the video can use, or nil for no limit. In the
     /// Library detail panel the limit keeps the title and the posts in view.
     var previewHeightFraction: CGFloat?
+    var placement = Placement.panel
+
+    /// Where the details show.
+    enum Placement {
+        /// The Library detail panel. The video has the inline AVKit controls.
+        case panel
+        /// A clip window. The play button, the scrubber and the time stay under the video,
+        /// and the details use the width of the video.
+        case window
+    }
 
     @State private var player: AVPlayer?
     @State private var paneHeight: CGFloat = 0
 
+    /// The width of the column in a clip window. The video fills the column and is at most
+    /// `maxVideoHeight` high. The column is 320 to 680 points wide, so the text stays easy to read.
+    static func windowColumnWidth(videoAspectRatio: CGFloat, maxVideoHeight: CGFloat) -> CGFloat {
+        min(max(maxVideoHeight * videoAspectRatio, 320), 680)
+    }
+
     var body: some View {
         if scrolls {
-            ScrollView { details }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { paneHeight = $0 }
+            // The scroll view fills the window, so the toolbar background runs the full width.
+            ScrollView {
+                switch placement {
+                case .panel:
+                    details
+                case .window:
+                    details
+                        .frame(maxWidth: Self.windowColumnWidth(videoAspectRatio: player == nil ? 1 : aspectRatio,
+                                                                maxVideoHeight: previewMaxHeight) + 32)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { paneHeight = $0 }
         } else {
             details
         }
@@ -800,12 +827,18 @@ struct ClipDetailView: View {
 
     @ViewBuilder
     private var preview: some View {
-        if player != nil {
-            PlayerView(player: player)
-                .aspectRatio(aspectRatio, contentMode: .fit)
-                .frame(maxHeight: previewHeightLimit)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+        if let player {
+            VStack(spacing: 8) {
+                PlayerView(player: player, showsControls: placement == .panel)
+                    .aspectRatio(aspectRatio, contentMode: .fit)
+                    // In a clip window, the column width sets the video size.
+                    .frame(maxHeight: placement == .panel ? previewHeightLimit : nil)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                if placement == .window {
+                    PlayerControls(player: player, fallbackDuration: summary.clip.lengthSeconds)
+                }
+            }
         } else {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
