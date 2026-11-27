@@ -76,9 +76,11 @@ struct LyricRows: Equatable, Sendable {
         rows.firstIndex(where: \.hasUnreadableTime).map { $0 + 1 }
     }
 
-    /// True when the times of the rows go up. Rows without a time do not count.
+    /// True when the times of the rows go up. Rows without a time do not count. Empty rows do
+    /// not count either: an empty timed line only ends the line above it, and LRCLIB data often
+    /// has one a little out of order at the end.
     var isInTimeOrder: Bool {
-        let times = rows.compactMap(\.seconds)
+        let times = rows.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }.compactMap(\.seconds)
         return zip(times, times.dropFirst()).allSatisfy { $0 <= $1 }
     }
 
