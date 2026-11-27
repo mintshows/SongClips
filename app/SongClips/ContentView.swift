@@ -143,7 +143,7 @@ struct ContentView: View {
             if !summaries.isEmpty { SpotlightIndex.shared.update(with: summaries) }
             if let id = pendingNewClip, summaries.contains(where: { $0.clip.id == id }) {
                 pendingNewClip = nil
-                library.selectedClipID = id
+                library.reveal(id)
             }
         }
         .onChange(of: renders?.jobs.map(\.selectionMark) ?? []) { old, new in
@@ -252,7 +252,7 @@ struct ContentView: View {
             if !filter.includes(job) { selection = .library(.all) }
         }
         if library.summaries.contains(where: { $0.clip.id == id }) {
-            library.selectedClipID = id
+            library.reveal(id)
         } else {
             // The library reads the new record a moment after the job is done.
             pendingNewClip = id
@@ -264,7 +264,7 @@ struct ContentView: View {
         selection = .library(.all)
         library.filter = .all
         library.searchText = ""
-        library.selectedClipID = id
+        library.reveal(id)
     }
 }
 

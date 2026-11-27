@@ -8,8 +8,6 @@ struct LibraryView: View {
     /// Opens New clip, for the empty library.
     var onNewClip: () -> Void
 
-    /// The detail panel. It comes back as it was when the app opens again (issue #72).
-    @SceneStorage("libraryShowsDetail") private var showsDetail = true
     @Environment(\.openWindow) private var openWindow
     /// The Share screen or the Make screen, in a sheet.
     @State private var sheet: LibrarySheet?
@@ -31,10 +29,18 @@ struct LibraryView: View {
     /// True when the Library has no clips and no clip renders now. Then the empty state shows.
     private var libraryIsEmpty: Bool { model.summaries.isEmpty && renderingJobs.isEmpty }
 
-    /// The detail panel shows as the user set it, but not next to the empty state.
+    /// True when the toolbar button opens and closes the detail panel: a clip is selected.
+    private var canToggleDetail: Bool {
+        LibraryInspector.canToggle(hasSelection: !model.selection.isEmpty, libraryIsEmpty: libraryIsEmpty)
+    }
+
+    /// The detail panel shows only while a clip is selected, as the user set it with the button.
     private var detailPresented: Binding<Bool> {
-        Binding(get: { showsDetail && !libraryIsEmpty },
-                set: { if !libraryIsEmpty { showsDetail = $0 } })
+        Binding(get: {
+                    LibraryInspector.isPresented(userShows: model.showsInspector, hasSelection: !model.selection.isEmpty,
+                                                 libraryIsEmpty: libraryIsEmpty)
+                },
+                set: { if canToggleDetail { model.showsInspector = $0 } })
     }
 
     var body: some View {
@@ -72,12 +78,12 @@ struct LibraryView: View {
             }
             ToolbarItem {
                 Button {
-                    showsDetail.toggle()
+                    model.showsInspector.toggle()
                 } label: {
                     Label("Details", systemImage: "sidebar.trailing")
                 }
-                .help("Show or hide the clip details")
-                .disabled(libraryIsEmpty)
+                .help(canToggleDetail ? "Show or hide the clip details" : "Select a clip to see its details")
+                .disabled(!canToggleDetail)
             }
         }
         .inspector(isPresented: detailPresented) {

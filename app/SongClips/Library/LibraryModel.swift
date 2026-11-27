@@ -96,7 +96,12 @@ final class LibraryModel: UndoRegistering {
     var filter: LibraryFilter = .all
     var searchText = ""
     /// The selected clips (issue #68). Click, ⌘-click, ⇧-click and the arrow keys change it.
-    var selection: Set<Int64> = []
+    var selection: Set<Int64> = [] {
+        didSet { showsInspector = LibraryInspector.userShows(showsInspector, from: oldValue, to: selection) }
+    }
+    /// The choice of the toolbar button for the inspector. The inspector shows only while a clip
+    /// is selected (`LibraryInspector`).
+    var showsInspector = false
     /// The clip where a ⇧-click or ⇧-arrow selection starts.
     var anchorID: Int64?
     /// The clip that the arrow keys move from: the last clip that was clicked or reached.
@@ -134,6 +139,13 @@ final class LibraryModel: UndoRegistering {
             anchorID = newValue
             cursorID = newValue
         }
+    }
+
+    /// Selects the clip and opens the inspector, for a clip that is done rendering or a clip
+    /// that the app shows in the Library.
+    func reveal(_ id: Int64) {
+        selectedClipID = id
+        showsInspector = true
     }
 
     var selected: ClipSummary? {
