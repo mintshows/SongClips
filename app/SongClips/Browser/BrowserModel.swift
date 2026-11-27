@@ -59,6 +59,9 @@ final class BrowserModel {
         return clips
     }
 
+    /// The value of the clip menu when no clip is chosen. It says what to do.
+    static let noClipTitle = "Choose a Clip…"
+
     /// The name of a clip in the clip menu and in the window subtitle.
     static func menuTitle(of summary: ClipSummary) -> String {
         "\(summary.song.artist) – \(summary.song.title)"
