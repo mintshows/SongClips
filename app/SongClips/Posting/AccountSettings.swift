@@ -24,14 +24,20 @@ struct BlueskyAccountSection: View {
                 }
                 .font(.caption)
                 HStack {
+                    let missing = Self.missingFieldsNote(identifier: identifier, password: password)
                     if let errorMessage {
                         ErrorText(errorMessage).font(.caption)
                             .fixedSize(horizontal: false, vertical: true)
+                    } else if let missing {
+                        // Says why Log In is off.
+                        Text(missing)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                     if isBusy { ProgressView().controlSize(.small) }
                     Button("Log In") { Task { await logIn() } }
-                        .disabled(isBusy || identifier.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                        .disabled(isBusy || missing != nil)
                 }
             } else {
                 LabeledContent("Account") {
@@ -56,6 +62,12 @@ struct BlueskyAccountSection: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// The note next to the Log In button while a field is empty. Nil when both have a value.
+    static func missingFieldsNote(identifier: String, password: String) -> String? {
+        identifier.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty
+            ? "Enter a handle and an app password." : nil
     }
 
     private func logIn() async {

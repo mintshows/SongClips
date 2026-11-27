@@ -68,11 +68,15 @@ struct HelperToolsSection: View {
     @State private var version: String?
     @State private var message: String?
     @State private var isUpdating = false
+    /// The last update check, from the check at launch or Update yt-dlp Now.
+    @State private var lastCheck = UserDefaults.standard.object(forKey: HelperTools.lastCheckKey) as? Date
     private let tools = HelperTools.app
 
     var body: some View {
         Section {
             LabeledContent("yt-dlp", value: version ?? "…")
+            LabeledContent("Status", value: isUpdating ? "Checking…" : HelperTools.updateStatus(lastCheck: lastCheck, now: .now,
+                                                                                                canUpdate: tools.canUpdate))
             LabeledContent("JavaScript runtime", value: tools.deno() == nil ? "None" : "deno")
             HStack {
                 Button("Update yt-dlp Now", action: update)
@@ -103,6 +107,8 @@ struct HelperToolsSection: View {
                 let after = try await tools.updateYTDLP()
                 version = after
                 message = after == before ? "yt-dlp is up to date." : "yt-dlp is now version \(after)."
+                lastCheck = .now
+                UserDefaults.standard.set(lastCheck, forKey: HelperTools.lastCheckKey)
             } catch {
                 message = error.localizedDescription
             }
@@ -121,8 +127,8 @@ struct SpotifySection: View {
     var body: some View {
         Section {
             if savedId.isEmpty {
-                TextField("Client ID", text: $clientId)
-                SecureField("Client secret", text: $secret)
+                TextField("Client ID", text: $clientId, prompt: Text("From the Spotify dashboard"))
+                SecureField("Client secret", text: $secret, prompt: Text("Kept in the Keychain"))
                 HStack {
                     if let errorMessage {
                         ErrorText(errorMessage).font(.caption)

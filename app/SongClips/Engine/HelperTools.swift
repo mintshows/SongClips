@@ -133,6 +133,20 @@ struct HelperTools: Sendable {
         return now.timeIntervalSince(last) >= 24 * 60 * 60
     }
 
+    /// The status line in Settings, from the date of the last update check. No network: the
+    /// daily check at launch runs `yt-dlp -U`, so a check today or yesterday means up to date.
+    static func updateStatus(lastCheck: Date?, now: Date, canUpdate: Bool, calendar: Calendar = .current) -> String {
+        guard canUpdate else { return "Updated outside the app" }
+        guard let lastCheck else { return "Not checked yet" }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: lastCheck),
+                                           to: calendar.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ...0: return "Up to date · checked today"
+        case 1: return "Up to date · checked yesterday"
+        default: return "Checked \(days) days ago"
+        }
+    }
+
     // MARK: Versions
 
     /// "yt-dlp 2026.11.23\ndeno 2.9.8" -> "2026.11.23" for "yt-dlp".

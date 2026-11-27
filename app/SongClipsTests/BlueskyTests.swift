@@ -10,6 +10,14 @@ import UniformTypeIdentifiers
 struct BlueskyTests {
     // MARK: Login
 
+    @MainActor @Test func logInSaysWhatIsMissing() {
+        let note = "Enter a handle and an app password."
+        #expect(BlueskyAccountSection.missingFieldsNote(identifier: "", password: "") == note)
+        #expect(BlueskyAccountSection.missingFieldsNote(identifier: " ", password: "abcd-efgh") == note)
+        #expect(BlueskyAccountSection.missingFieldsNote(identifier: "me.bsky.social", password: "") == note)
+        #expect(BlueskyAccountSection.missingFieldsNote(identifier: "me.bsky.social", password: "abcd-efgh") == nil)
+    }
+
     @Test func identifierGetsTheDefaultDomain() {
         #expect(BlueskyAPI.identifier("@Tester") == "tester.bsky.social")
         #expect(BlueskyAPI.identifier(" tester.example.com ") == "tester.example.com")
