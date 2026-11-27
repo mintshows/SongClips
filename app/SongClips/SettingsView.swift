@@ -34,6 +34,10 @@ struct SettingsView: View {
             HelperToolsSection()
         }
         .formStyle(.grouped)
+        #if DEBUG
+        // Test hook: -SCSettingsScroll bottom shows the end of the form (Download Tools).
+        .defaultScrollAnchor(UserDefaults.standard.string(forKey: "SCSettingsScroll") == "bottom" ? .bottom : .top)
+        #endif
         .frame(width: 480, height: 720)
         .onAppear { access = PHPhotoLibrary.authorizationStatus(for: .readWrite) }
     }
