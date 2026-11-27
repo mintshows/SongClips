@@ -25,7 +25,17 @@ struct LibraryView: View {
     @Environment(\.renderQueue) private var queue
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let columns = [GridItem(.adaptive(minimum: 170, maximum: 230), spacing: 18)]
+    /// All tiles have the same width, and each row starts at the top.
+    private let columns = [GridItem(.adaptive(minimum: 170, maximum: 230), spacing: 18, alignment: .top)]
+
+    /// True when the Library has no clips and no clip renders now. Then the empty state shows.
+    private var libraryIsEmpty: Bool { model.summaries.isEmpty && renderingJobs.isEmpty }
+
+    /// The detail panel shows as the user set it, but not next to the empty state.
+    private var detailPresented: Binding<Bool> {
+        Binding(get: { showsDetail && !libraryIsEmpty },
+                set: { if !libraryIsEmpty { showsDetail = $0 } })
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -67,16 +77,18 @@ struct LibraryView: View {
                     Label("Details", systemImage: "sidebar.trailing")
                 }
                 .help("Show or hide the clip details")
+                .disabled(libraryIsEmpty)
             }
         }
-        .inspector(isPresented: $showsDetail) {
+        .inspector(isPresented: detailPresented) {
             Group {
                 if let summary = model.selected {
                     ClipDetailView(summary: summary, library: model, isSavingToPhotos: model.savingToPhotos.contains(summary.clip.id ?? -1),
                                    onSaveToPhotos: { Task { await model.saveToPhotos(summary) } },
                                    onPostToSites: { summary.clip.id.map { sheet = .share($0) } },
                                    onMakeAgain: { format in makeAgain(summary, in: format) },
-                                   onDelete: { model.delete(summary) })
+                                   onDelete: { model.delete(summary) },
+                                   previewHeightFraction: 0.45)
                         .id(summary.clip.id)
                 } else if model.selection.count > 1 {
                     MultipleClipsView(summaries: model.selectedSummaries, actions: libraryActions)
@@ -123,13 +135,13 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.summaries.isEmpty && renderingJobs.isEmpty {
+        if libraryIsEmpty {
             ContentUnavailableView {
                 Label("No clips yet", systemImage: "square.grid.2x2")
             } description: {
                 Text("The clips you make appear here.")
             } actions: {
-                Button("Make a clip", action: onNewClip)
+                Button("Make a Clip", action: onNewClip)
                     .buttonStyle(.borderedProminent)
                     .tint(.brand)
             }
@@ -479,6 +491,8 @@ func copy(_ text: String) {
 /// The cover image of a clip, or the iTunes artwork, or a placeholder.
 struct ClipCover: View {
     var summary: ClipSummary
+    /// Fill crops the image to the frame. Fit shows all of the image.
+    var contentMode: ContentMode = .fill
 
     private var url: URL? {
         if let cover = summary.render(.cover) { return AppInfo.fileURL(forLibraryPath: cover.path) }
@@ -487,11 +501,25 @@ struct ClipCover: View {
 
     var body: some View {
         AsyncImage(url: url) { image in
-            image.resizable().aspectRatio(contentMode: .fill)
+            image.resizable().aspectRatio(contentMode: contentMode)
         } placeholder: {
             Rectangle().fill(.quaternary)
                 .overlay(Image(systemName: "music.note").font(.largeTitle).foregroundStyle(.tertiary))
         }
+    }
+}
+
+/// The square frame of a grid tile. The art fits in it, so square and tall art start and end
+/// at the same height, and the captions of a row stay on one line.
+private struct TileFrame<Art: View>: View {
+    @ViewBuilder var art: Art
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay { art }
+            .background(.quaternary.opacity(0.5))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -502,12 +530,13 @@ private struct RenderingCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            AsyncImage(url: job.artworkURL) { image in
-                image.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                Rectangle().fill(.quaternary)
+            TileFrame {
+                AsyncImage(url: job.artworkURL) { image in
+                    image.resizable().aspectRatio(contentMode: .fit)
+                } placeholder: {
+                    Rectangle().fill(.quaternary)
+                }
             }
-            .aspectRatio(1, contentMode: .fit)
             .overlay(.black.opacity(0.45))
             .overlay {
                 if job.errorMessage != nil {
@@ -551,9 +580,7 @@ private struct ClipCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ClipCover(summary: summary)
-                .aspectRatio(1, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+            TileFrame { ClipCover(summary: summary, contentMode: .fit) }
                 .overlay(alignment: .bottomTrailing) {
                     Text("\(Int(summary.clip.lengthSeconds.rounded())) s")
                         .font(.caption.monospacedDigit().bold())
@@ -570,7 +597,16 @@ private struct ClipCard: View {
                 }
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.song.title).font(.headline).lineLimit(1)
-                Text(summary.song.artist).foregroundStyle(.secondary).lineLimit(1)
+                // The part of the song tells apart the clips of one song.
+                HStack(spacing: 6) {
+                    Text(summary.song.artist).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(summary.clip.rangeText())
+                        .monospacedDigit()
+                        .layoutPriority(1)
+                        .accessibilityLabel(summary.clip.rangeText(separator: " to "))
+                }
+                .foregroundStyle(.secondary)
                 PostStateLabel(summary: summary, isPosting: isPosting)
                     .font(.caption)
             }
@@ -672,15 +708,33 @@ struct ClipDetailView: View {
     var scrolls = true
     /// The highest the video can be. A clip window gives it more room.
     var previewMaxHeight: CGFloat = 420
+    /// The part of the pane height that the video can use, or nil for no limit. In the
+    /// Library detail panel the limit keeps the title and the posts in view.
+    var previewHeightFraction: CGFloat?
 
     @State private var player: AVPlayer?
+    @State private var paneHeight: CGFloat = 0
 
     var body: some View {
         if scrolls {
             ScrollView { details }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { paneHeight = $0 }
         } else {
             details
         }
+    }
+
+    /// The highest the preview can be in this pane.
+    private var previewHeightLimit: CGFloat {
+        ClipDetailView.previewHeightLimit(maximum: previewMaxHeight, paneHeight: paneHeight,
+                                          fraction: previewHeightFraction)
+    }
+
+    /// The smaller of the maximum and the fraction of the pane height. A pane height of zero
+    /// is not known yet, so then the maximum applies.
+    nonisolated static func previewHeightLimit(maximum: CGFloat, paneHeight: CGFloat, fraction: CGFloat?) -> CGFloat {
+        guard let fraction, paneHeight > 0 else { return maximum }
+        return min(maximum, (paneHeight * fraction).rounded())
     }
 
     private var details: some View {
@@ -749,13 +803,16 @@ struct ClipDetailView: View {
         if player != nil {
             PlayerView(player: player)
                 .aspectRatio(aspectRatio, contentMode: .fit)
-                .frame(maxHeight: previewMaxHeight)
+                .frame(maxHeight: previewHeightLimit)
                 .frame(maxWidth: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
         } else {
-            ClipCover(summary: summary)
+            Color.clear
                 .aspectRatio(1, contentMode: .fit)
+                .overlay { ClipCover(summary: summary) }
                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(maxHeight: previewHeightLimit)
+                .frame(maxWidth: .infinity)
         }
     }
 

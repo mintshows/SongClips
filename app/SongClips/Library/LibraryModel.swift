@@ -61,6 +61,14 @@ enum LibraryFilter: Hashable, Identifiable {
     }
 }
 
+extension Clip {
+    /// The part of the song, for example "4:30–5:00". The grid shows it to tell apart the clips
+    /// of one song. VoiceOver reads it with " to " as the separator.
+    func rangeText(separator: String = "–") -> String {
+        formatTime(startSeconds) + separator + formatTime(startSeconds + lengthSeconds)
+    }
+}
+
 extension ClipSummary {
     /// True when every word of the search text is in the song, artist, album or caption.
     func matches(search text: String) -> Bool {
