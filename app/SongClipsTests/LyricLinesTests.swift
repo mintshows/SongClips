@@ -55,6 +55,33 @@ struct LyricLinesTests {
         #expect(LyricLaneView.emptyText(phase: .failed("No network"), lyrics: nil).reason == "No network")
     }
 
+    @Test func theEmptyLaneIsTallerForItsTwoLines() {
+        #expect(LyricLaneView.height(isEmpty: false) == 34)
+        #expect(LyricLaneView.height(isEmpty: true) > 34)
+    }
+
+    @Test @MainActor func theTimingStepIsInTheText() {
+        #expect(LyricLinesView.stepText(ClipModel.lyricsStep) == "Each click moves the lyrics 0.5 s.")
+    }
+
+    @Test func theListCanScrollTheClipLinesToTheTop() {
+        // All lines fit: no space, the list does not scroll.
+        #expect(LyricLinesView.bottomSpace(contentHeight: 200, viewportHeight: 300, clipTop: 150) == 0)
+        // The clip is early in the song: the list can scroll its first line to the top already.
+        #expect(LyricLinesView.bottomSpace(contentHeight: 1000, viewportHeight: 300, clipTop: 100) == 0)
+        // The clip is near the end: 200 points of lines from the clip down, so 100 points of space.
+        #expect(LyricLinesView.bottomSpace(contentHeight: 1000, viewportHeight: 300, clipTop: 800) == 100)
+        #expect(LyricLinesView.bottomSpace(contentHeight: 1000, viewportHeight: 300, clipTop: 799.5) == 100,
+                "Rounded up, so the top row is never cut")
+    }
+
+    @Test func theNeutralLinesAndBarsAreDarkerInLightMode() {
+        #expect(WaveformView.neutralOpacity(.dark) == 0.55, "Dark mode stays as it was")
+        #expect(WaveformView.neutralOpacity(.light) > WaveformView.neutralOpacity(.dark))
+        #expect(LyricLaneView.neutralOpacity(.dark) == 0.25, "Dark mode stays as it was")
+        #expect(LyricLaneView.neutralOpacity(.light) > LyricLaneView.neutralOpacity(.dark))
+    }
+
     @Test func theLyricsButtonSaysAddWhenThereIsNoText() {
         #expect(LyricLinesView.editTitle(nil) == "Add Lyrics…")
         #expect(LyricLinesView.editTitle(SongLyrics(songId: 1, track: nil)) == "Add Lyrics…")

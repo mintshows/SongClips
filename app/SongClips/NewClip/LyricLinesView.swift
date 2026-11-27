@@ -18,6 +18,12 @@ struct LyricLinesView: View {
     /// False in the inspector of the editor window (issue #70), which has its own timing controls.
     var showsHeader = true
 
+    /// The height of the visible part of the line list.
+    @State private var viewportHeight: CGFloat = 0
+    /// The height of all lines, and the top of the first line in the clip, in the list.
+    @State private var contentHeight: CGFloat = 0
+    @State private var clipTop: CGFloat = 0
+
     private var lines: [TimedLyric] { lyrics.lines.timed(offset: offset, songEnd: songEnd) }
 
     var body: some View {
@@ -73,6 +79,19 @@ struct LyricLinesView: View {
         lyrics?.hasText == true ? "Edit Lyrics…" : "Add Lyrics…"
     }
 
+    /// 0.5 -> "Each click moves the lyrics 0.5 s."
+    nonisolated static func stepText(_ step: Double) -> String {
+        String(format: "Each click moves the lyrics %.1f s.", step)
+    }
+
+    /// The empty space under the last line, so that the list can scroll the first line in the clip
+    /// to the top, also when the clip is near the end of the song. Then the top row is complete.
+    /// No space when all lines fit: the list does not scroll then.
+    nonisolated static func bottomSpace(contentHeight: CGFloat, viewportHeight: CGFloat, clipTop: CGFloat) -> CGFloat {
+        guard contentHeight > viewportHeight else { return 0 }
+        return max(0, (viewportHeight - (contentHeight - clipTop)).rounded(.up))
+    }
+
     /// 0 -> "On time", 1 -> "1.0 s later", -0.5 -> "0.5 s earlier"
     static func offsetLabel(_ offset: Double) -> String {
         if abs(offset) < 0.05 { return "On time" }
@@ -119,18 +138,35 @@ struct LyricLinesView: View {
     private var lineList: some View {
         let lines = self.lines
         let firstInside = lines.first { $0.overlaps(start, end) }?.id
+        let space = Self.bottomSpace(contentHeight: contentHeight, viewportHeight: viewportHeight, clipTop: clipTop)
         return ScrollViewReader { proxy in
             ScrollView {
                 // Not lazy: a lazy stack does not always scroll to a line that it did not draw yet.
                 VStack(spacing: 0) {
                     ForEach(lines) { line in
-                        row(line)
+                        if line.id == firstInside {
+                            // The header and the first line in the clip scroll to the top together.
+                            VStack(alignment: .leading, spacing: 0) {
+                                clipHeader
+                                row(line)
+                            }
+                            .id(line.id)
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.listSpace)).minY } action: {
+                                clipTop = $0
+                            }
+                        } else {
+                            row(line).id(line.id)
+                        }
                     }
                 }
                 .padding(.vertical, 4)
+                .coordinateSpace(.named(Self.listSpace))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                .padding(.bottom, space)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
             .onAppear {
-                // After the first layout, so the lazy list knows the place of the line.
+                // After the first layout, so the list knows the place of the line.
                 guard let firstInside else { return }
                 DispatchQueue.main.async { proxy.scrollTo(firstInside, anchor: .top) }
             }
@@ -138,7 +174,25 @@ struct LyricLinesView: View {
                 guard let id else { return }
                 withAnimation { proxy.scrollTo(id, anchor: .top) }
             }
+            .onChange(of: space) { _, _ in
+                // The space under the lines is new, so the first line in the clip can go to the top now.
+                guard let firstInside else { return }
+                proxy.scrollTo(firstInside, anchor: .top)
+            }
         }
+    }
+
+    private static let listSpace = "lyricLines"
+
+    /// The label over the lines in the clip.
+    private var clipHeader: some View {
+        Text("In this clip")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 12)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func row(_ line: TimedLyric) -> some View {
@@ -171,7 +225,6 @@ struct LyricLinesView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 4)
-        .id(line.id)
         .help("Starts the clip at this line")
         .accessibilityLabel("\(formatTenths(line.start)), \(line.text)")
         .accessibilityValue(inside ? "In the clip" : "")
