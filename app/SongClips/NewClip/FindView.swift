@@ -180,15 +180,7 @@ private struct SourceRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(source.displayTitle).font(.headline).lineLimit(2)
                 Spacer(minLength: 8)
-                if source.best {
-                    // The color is on the symbol only, so the text stays readable.
-                    Label {
-                        Text("Best match").foregroundStyle(.secondary)
-                    } icon: {
-                        Image(systemName: "star.fill").foregroundStyle(.orange)
-                    }
-                    .font(.caption.weight(.semibold))
-                }
+                if source.best { BestMatchLabel() }
                 if let url = URL(string: source.url) {
                     Link(destination: url) {
                         Image(systemName: "arrow.up.right.square")
@@ -197,7 +189,7 @@ private struct SourceRow: View {
                     .accessibilityLabel("Open on YouTube")
                 }
             }
-            Text([source.channel, formatTime(source.duration)].compactMap { $0 }.joined(separator: " · "))
+            Text(FindView.sourceDetails(source))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if !source.badges.isEmpty {
@@ -210,7 +202,95 @@ private struct SourceRow: View {
     }
 }
 
-private struct BadgeView: View {
+/// The "Best match" mark of the source that the ranking puts first.
+struct BestMatchLabel: View {
+    var body: some View {
+        // The color is on the symbol only, so the text stays readable.
+        Label {
+            Text("Best match").foregroundStyle(.secondary)
+        } icon: {
+            Image(systemName: "star.fill").foregroundStyle(.orange)
+        }
+        .font(.caption.weight(.semibold))
+    }
+}
+
+/// The selected audio source in the inspector of the search step (S05): what Use This Audio uses.
+struct SourceSummaryView: View {
+    var song: SearchSong
+    var source: SourceResult
+    /// True when the window has a clip. Then the button is Use This Audio Instead.
+    var hasClip = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Audio Source").font(.headline)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(source.displayTitle)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(3)
+                    .textSelection(.enabled)
+                Text("For \(song.song) by \(song.artist)")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            VStack(spacing: 6) {
+                LabeledContent("Uploader", value: source.channel ?? "YouTube")
+                if source.duration != nil {
+                    LabeledContent("Length") {
+                        Text(formatTime(source.duration)).monospacedDigit()
+                    }
+                }
+            }
+            if source.best || !source.badges.isEmpty {
+                HStack(spacing: 6) {
+                    if source.best { BestMatchLabel() }
+                    ForEach(source.badges, id: \.self) { BadgeView(badge: $0) }
+                }
+            }
+            Divider()
+            Text(FindView.nextStep(hasClip: hasClip))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+extension FindView {
+    /// What the inspector shows in the search step (S05).
+    enum InspectorStep: Equatable {
+        /// No song is selected yet.
+        case noSong
+        /// A song is selected, but none of its audio sources.
+        case chooseSource
+        /// A song and an audio source are selected: Use This Audio is the next step.
+        case useSource
+    }
+
+    nonisolated static func inspectorStep(hasSong: Bool, hasSource: Bool) -> InspectorStep {
+        guard hasSong else { return .noSong }
+        return hasSource ? .useSource : .chooseSource
+    }
+
+    /// The line under the selected source: what Use This Audio does.
+    nonisolated static func nextStep(hasClip: Bool) -> String {
+        hasClip ? "Use This Audio Instead to make the clip with this audio." : "Use This Audio to open the editor."
+    }
+
+    /// "Channel · 3:45". A part that the source does not have is left out.
+    nonisolated static func sourceDetails(_ source: SourceResult) -> String {
+        [source.channel, formatTime(source.duration)]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+}
+
+/// A ranking badge of an audio source, for example "Official" or "Live".
+struct BadgeView: View {
     var badge: SourceResult.Badge
     @Environment(\.colorSchemeContrast) private var contrast
 

@@ -124,13 +124,8 @@ struct EditorView: View {
             Group {
                 if let session, !showsResults {
                     EditorInspector(session: session, look: session.look, tab: $tab)
-                } else if find.selectedSong != nil {
-                    // A song is selected in the results: the next step is its audio source.
-                    ContentUnavailableView("Choose an Audio Source", systemImage: "play.rectangle",
-                                           description: Text("Select a YouTube source, then choose Use This Audio. The editor opens with that audio, and you choose the look here."))
                 } else {
-                    ContentUnavailableView("No Song Yet", systemImage: "music.note",
-                                           description: Text("Find a song with the search field in the toolbar. Then choose its look here."))
+                    findStep
                 }
             }
             .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
@@ -173,6 +168,24 @@ struct EditorView: View {
             if ready, UserDefaults.standard.bool(forKey: "SCAutoMake") { make() }
         }
         #endif
+    }
+
+    /// The inspector while the search results show: it follows the selection (S05).
+    @ViewBuilder
+    private var findStep: some View {
+        switch FindView.inspectorStep(hasSong: find.selectedSong != nil, hasSource: find.selectedSource != nil) {
+        case .useSource:
+            if let song = find.selectedSong, let source = find.selectedSource {
+                SourceSummaryView(song: song, source: source, hasClip: session != nil)
+            }
+        case .chooseSource:
+            // A song is selected in the results: the next step is its audio source.
+            ContentUnavailableView("Choose an Audio Source", systemImage: "play.rectangle",
+                                   description: Text("Select a YouTube source, then choose Use This Audio. The editor opens with that audio, and you choose the look here."))
+        case .noSong:
+            ContentUnavailableView("No Song Yet", systemImage: "music.note",
+                                   description: Text("Find a song with the search field in the toolbar. Then choose its look here."))
+        }
     }
 
     @ToolbarContentBuilder
