@@ -807,6 +807,9 @@ private struct EditorInspector: View {
                 .frame(maxHeight: .infinity)
         }
         .padding(16)
+        // The window takes its minimum height from the content at its smallest width. At a width
+        // near zero, each text wraps into many lines and the window grows past the screen.
+        .frame(minWidth: 300)
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {

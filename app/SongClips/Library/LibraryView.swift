@@ -554,7 +554,8 @@ private struct RenderingCard: View {
                         Button("Try Again") { queue.tryAgain(job) }
                             .buttonStyle(.link)
                     } else {
-                        Text(job.state == .waiting ? "Waiting" : "\(job.stateText) · \(Int((job.progress * 100).rounded())) %")
+                        // The same text as the job list: the step and its own percent. The ring shows the whole job.
+                        Text(job.state == .running && !job.message.isEmpty ? job.message : job.stateText)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                         Button("Cancel") { queue.cancel(job) }
