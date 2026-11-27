@@ -127,7 +127,7 @@ struct DirectPostingTests {
         #expect(model.replyCount(on: .bluesky) == 24)
         #expect(model.replyText(on: .mastodon) == nil)
         #expect(model.count(on: .mastodon) == SocialSite.mastodon.count(model.postText))
-        #expect(model.plan == "Posts to Bluesky: the clip, then a reply with the links. Opens Mastodon and X.")
+        #expect(model.plan == "Posts to Bluesky: the clip, then a reply with the links. Opens X. Mastodon is not logged in, so it opens in your browser.")
 
         model.draft.caption = String(repeating: "a", count: 301)
         #expect(model.isTooLong(on: .bluesky))
@@ -140,7 +140,7 @@ struct DirectPostingTests {
         model.draft = ShareDraft(caption: "Hi", sites: [.bluesky])
         #expect(!model.postsDirectly(.bluesky))
         #expect(model.browserSites == [.bluesky])
-        #expect(model.plan == "Opens Bluesky.")
+        #expect(model.plan == "Bluesky is not logged in, so it opens in your browser.")
         #expect(model.count(on: .bluesky) == model.postText.count)
     }
 

@@ -4,29 +4,49 @@ import SwiftUI
 struct PostStatusLabel: View {
     var status: SitePostStatus
     var site: SocialSite
+    /// False shows the title in the secondary color, so only the symbol has the color of the state.
+    var tintsTitle = true
 
     var body: some View {
+        Label {
+            Text(title).foregroundStyle(tintsTitle ? AnyShapeStyle(color) : AnyShapeStyle(.secondary))
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(color)
+        }
+        .help(help)
+    }
+
+    private var title: String {
+        switch status {
+        case .posted, .marked: "Posted"
+        case .replyFailed: "Reply failed"
+        case .failed: "Failed"
+        case .notFinished: "Not finished"
+        }
+    }
+
+    private var symbol: String {
+        switch status {
+        case .posted, .marked: "checkmark.circle.fill"
+        case .replyFailed, .failed: "exclamationmark.triangle.fill"
+        case .notFinished: "clock.badge.exclamationmark"
+        }
+    }
+
+    private var color: Color { status.needsAttention ? .orange : .green }
+
+    private var help: String {
         switch status {
         case .posted(let date):
-            Label("Posted", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .help(date.map { "Posted \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Posted")
+            date.map { "Posted \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Posted"
         case .marked(let date):
-            Label("Posted", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .help("Posted in a browser" + (date.map { ", marked \($0.formatted(date: .abbreviated, time: .shortened))" } ?? ""))
+            "Posted in a browser" + (date.map { ", marked \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "")
         case .replyFailed(let error):
-            Label("Reply failed", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-                .help((error ?? "The reply failed.") + " The clip post is on \(site.name). A new try sends only the reply.")
+            (error ?? "The reply failed.") + " The clip post is on \(site.name). A new try sends only the reply."
         case .failed(let error):
-            Label("Failed", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-                .help(error ?? "The post failed.")
+            error ?? "The post failed."
         case .notFinished:
-            Label("Not finished", systemImage: "clock.badge.exclamationmark")
-                .foregroundStyle(.orange)
-                .help(SitePostStatus.notFinishedHelp(site))
+            SitePostStatus.notFinishedHelp(site)
         }
     }
 }
