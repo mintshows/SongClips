@@ -38,6 +38,11 @@ struct OldClipImporter: Sendable {
             }
     }
 
+    /// The .mp4 files that are not in the library yet: the clips that an import would add.
+    func newVideoFiles() -> [URL] {
+        videoFiles().filter { (try? database.isImported($0.path)) != true }
+    }
+
     func run() async -> Report {
         var report = Report()
         for video in videoFiles() {

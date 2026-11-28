@@ -74,8 +74,11 @@ struct LibraryView: View {
                 } label: {
                     Label("Import Old Clips", systemImage: "square.and.arrow.down")
                 }
-                .disabled(model.isImporting)
-                .help("Import the clips that the old scripts saved in iCloud Drive › SocialSongClips")
+                .accessibilityLabel("Import Old Clips")
+                .disabled(!LibraryModel.canImportOldClips(isImporting: model.isImporting,
+                                                          newClipCount: model.newOldClipCount))
+                .help(LibraryModel.importOldClipsHelp(isImporting: model.isImporting,
+                                                      newClipCount: model.newOldClipCount))
             }
             ToolbarItem {
                 Button {
@@ -109,6 +112,13 @@ struct LibraryView: View {
         }
         .sheet(item: $sheet) { LibrarySheetView(sheet: $0, posting: model.posting) { sheet = nil } }
         .focusedSceneValue(\.libraryActions, libraryActions)
+        .task(id: model.summaries.count) {
+            // The Import Old Clips button is off when the old folder has no new clips. A deleted
+            // clip can be imported again, so the count follows the number of clips.
+            // Not while unit tests run: they must not read the real iCloud Drive folder.
+            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+            await model.countOldClips()
+        }
         .quickLookPreview($previewURL, in: ClipSharing.videoURLs(of: model.selectedSummaries))
         #if DEBUG
         .task(id: model.summaries.count) {
