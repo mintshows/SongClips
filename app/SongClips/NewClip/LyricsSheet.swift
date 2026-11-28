@@ -60,7 +60,7 @@ struct LyricsSheet: View {
     /// The lyrics as LRC text, in both modes.
     private var currentText: String { mode == .lines ? rows.text : text }
     private var timedLines: Int { LRC.parse(currentText).filter { !$0.text.isEmpty }.count }
-    private var isChanged: Bool { !Self.isSame(currentText, model.lyrics?.editableText ?? "") }
+    private var isChanged: Bool { !Self.isUnchanged(currentText, saved: model.lyrics?.editableText ?? "") }
     private var isSearching: Bool { model.phase == .searching }
 
     /// Why Save is not available: a time that the app cannot read. Nil when all times are good.
@@ -80,6 +80,13 @@ struct LyricsSheet: View {
         text.trimmingCharacters(in: .whitespacesAndNewlines) == saved.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// True when `text` has no changes from the saved text: the same text, or the rows that the Lines
+    /// editor makes of it. The Lines editor puts the rows in time order when it loads them (issue #144),
+    /// and that alone is not a change, so Save stays off until the user changes something.
+    static func isUnchanged(_ text: String, saved: String) -> Bool {
+        isSame(text, saved) || isSame(text, LyricRows.timeOrdered(text: saved).text)
+    }
+
     /// Why Look Up Lyrics Again asks first: the lookup replaces text that the user wrote.
     enum LookUpWarning: Equatable {
         /// The text has changes that are not saved. They are lost.
@@ -97,7 +104,7 @@ struct LyricsSheet: View {
 
     /// The warning for Look Up Lyrics Again. Nil when the text has no edits, so the lookup runs at once.
     static func lookUpWarning(text: String, saved: SongLyrics?) -> LookUpWarning? {
-        if !isSame(text, saved?.editableText ?? "") { return .unsavedChanges }
+        if !isUnchanged(text, saved: saved?.editableText ?? "") { return .unsavedChanges }
         if saved?.isEdited == true { return .editedLyrics }
         return nil
     }
@@ -209,8 +216,9 @@ struct LyricsSheet: View {
             .accessibilityLabel("Lyrics text")
     }
 
-    /// A row for each line, with a Time field and a Lyric field. The rows keep the order you give
-    /// them. The clip plays the lines in time order, so the editor offers Sort by Time when they are not.
+    /// A row for each line, with a Time field and a Lyric field. The rows load in time order, then
+    /// keep the order you give them. The clip plays the lines in time order, so the editor offers
+    /// Sort by Time when they are not.
     private var linesEditor: some View {
         let clipRows = clip.map { rows.lyrics.clipRows(start: $0.start, end: $0.end, offset: $0.offset, songEnd: $0.songEnd) } ?? []
         return VStack(alignment: .leading, spacing: 0) {

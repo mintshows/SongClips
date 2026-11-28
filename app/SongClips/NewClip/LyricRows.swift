@@ -66,6 +66,15 @@ struct LyricRows: Equatable, Sendable {
         }
     }
 
+    /// The rows of an LRC text in time order, as the Lines editor loads them (issue #144). LRCLIB data
+    /// can have an empty end line before the time of the last line. A row without a time stays after
+    /// the timed row above it (`sortByTime`). Rows without changes keep their text lines.
+    static func timeOrdered(text: String) -> LyricRows {
+        var rows = LyricRows(text: text)
+        rows.sortByTime()
+        return rows
+    }
+
     /// The rows as LRC text: the tags first, then one line for each row.
     var text: String {
         (tags + rows.map(Self.line)).joined(separator: "\n")
@@ -217,10 +226,10 @@ final class LyricRowsEditor: UndoRegistering {
     var lyrics = LyricRows()
     @ObservationIgnored weak var undoManager: UndoManager?
 
-    /// Starts again with the rows of `text`. Earlier row changes can no longer be undone.
+    /// Starts again with the rows of `text`, in time order. Earlier row changes can no longer be undone.
     func load(text: String) {
         removeUndoActions()
-        lyrics = LyricRows(text: text)
+        lyrics = LyricRows.timeOrdered(text: text)
     }
 
     var text: String { lyrics.text }

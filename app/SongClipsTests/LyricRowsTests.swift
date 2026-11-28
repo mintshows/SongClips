@@ -114,6 +114,37 @@ struct LyricRowsTests {
         #expect(!LyricRows(text: "[05:02.10]Escape\n[05:01.65]Late line").isInTimeOrder)
     }
 
+    @Test func theLinesEditorLoadsLRCLIBRowsInTimeOrder() {
+        // LRCLIB data for the test song: the empty end line comes after the time of the last line.
+        let text = "[ar:Artist]\n[04:55.60]Hit the bottom\nNo time\n[05:02.05]Escape\n[05:01.65]"
+        let rows = LyricRows.timeOrdered(text: text)
+        #expect(cells(rows) == ["4:55.60|Hit the bottom", "|No time", "5:01.65|", "5:02.05|Escape"],
+                "A row without a time stays after the timed row above it")
+        #expect(rows.tags == ["[ar:Artist]"])
+        #expect(rows.text == "[ar:Artist]\n[04:55.60]Hit the bottom\nNo time\n[05:01.65]\n[05:02.05]Escape",
+                "Rows keep their text lines")
+        #expect(LRC.parse(rows.text) == LRC.parse(text))
+
+        // Rows in time order keep their order. Rows with the same time keep the order of the text.
+        let inOrder = "Intro\n[00:01.00]A\n[00:01.00]B\n[00:02.00]C"
+        #expect(LyricRows.timeOrdered(text: inOrder).text == inOrder)
+    }
+
+    @Test @MainActor func sortingRowsWhenTheyLoadIsNotAChange() {
+        let saved = "[04:55.60]Hit the bottom\n[05:02.05]Escape\n[05:01.65]"
+        let loaded = LyricRows.timeOrdered(text: saved).text
+        #expect(loaded != saved)
+        #expect(LyricsSheet.isUnchanged(loaded, saved: saved), "Save stays off after the load sort")
+        #expect(LyricsSheet.isUnchanged(saved, saved: saved))
+        var edited = LyricRows.timeOrdered(text: saved)
+        edited.rows[2].text = "Escape!"
+        #expect(!LyricsSheet.isUnchanged(edited.text, saved: saved))
+
+        var fromLRCLIB = SongLyrics(songId: 1, track: nil)
+        fromLRCLIB.synced = saved
+        #expect(LyricsSheet.lookUpWarning(text: loaded, saved: fromLRCLIB) == nil)
+    }
+
     @Test func unsortedRowsKeepTheirOrderUntilSorted() {
         var rows = LyricRows(text: "Intro note\n[00:30.00]C\nAfter C\n[00:10.00]A\n[00:20.00]B")
         #expect(!rows.isInTimeOrder)
@@ -238,6 +269,9 @@ struct LyricRowsUndoTests {
         let editor = LyricRowsEditor()
         editor.undoManager = manager
         editor.load(text: "[00:02.00]B\n[00:01.00]A")
+        #expect(editor.lyrics.rows.map(\.text) == ["A", "B"], "The rows load in time order")
+        // A time typed in the field (no undo action of the rows) puts A after B.
+        editor.lyrics.rows[0].time = "0:03.00"
         let start = editor.lyrics
 
         func step(_ body: () -> Void) {
@@ -252,7 +286,7 @@ struct LyricRowsUndoTests {
         #expect(manager.undoActionName == "Sort by Time")
         step { editor.deleteRows([editor.lyrics.rows[0].id]) }
         #expect(manager.undoActionName == "Delete Line")
-        #expect(editor.text == "\n[00:02.00]B", "The empty line moved with A, and A is deleted")
+        #expect(editor.text == "\n[00:03.00]A", "The empty line moved with B, and B is deleted")
 
         manager.undo()
         manager.undo()
