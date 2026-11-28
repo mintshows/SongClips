@@ -87,7 +87,9 @@ struct RenderJobList: View {
             HStack {
                 Text("Render Jobs").font(.headline)
                 Spacer()
+                // The plain action. Show in Library in a done row is the stronger one.
                 Button("Clear Finished") { queue.clearFinished() }
+                    .buttonStyle(.borderless)
                     .disabled(!queue.jobs.contains { !$0.isActive })
                     .help("Remove the finished clips from this list")
             }
@@ -187,6 +189,8 @@ struct RenderJobRow: View {
                 .accessibilityLabel("Cancel Render")
         case .done(let id):
             Button("Show in Library") { onShow(id) }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .help("Show the clip in the Library")
         case .failed, .cancelled:
             Button("Try Again") { queue.tryAgain(job) }
