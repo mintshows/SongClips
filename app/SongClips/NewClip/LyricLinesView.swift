@@ -138,6 +138,7 @@ struct LyricLinesView: View {
     private var lineList: some View {
         let lines = self.lines
         let firstInside = lines.first { $0.overlaps(start, end) }?.id
+        let firstAfter = Self.firstLineAfterClip(lines, end: end)
         let space = Self.bottomSpace(contentHeight: contentHeight, viewportHeight: viewportHeight, clipTop: clipTop)
         return ScrollViewReader { proxy in
             ScrollView {
@@ -154,6 +155,13 @@ struct LyricLinesView: View {
                             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.listSpace)).minY } action: {
                                 clipTop = $0
                             }
+                        } else if line.id == firstAfter {
+                            // The lines after the clip end have their own header (D5).
+                            VStack(alignment: .leading, spacing: 0) {
+                                sectionHeader(Self.afterClipHeaderTitle)
+                                row(line)
+                            }
+                            .id(line.id)
                         } else {
                             row(line).id(line.id)
                         }
@@ -190,6 +198,15 @@ struct LyricLinesView: View {
         "In this clip · from \(formatTenths(start))"
     }
 
+    /// The label over the lines after the clip end (D5).
+    nonisolated static let afterClipHeaderTitle = "After this clip"
+
+    /// The id of the first line that starts at or after the clip end: the "After this clip" header
+    /// is over it. Nil when no line starts after the clip.
+    nonisolated static func firstLineAfterClip(_ lines: [TimedLyric], end: Double) -> Int? {
+        lines.first { $0.start >= end }?.id
+    }
+
     /// The note of a line that starts before the clip and still shows at the clip start. Nil for other lines.
     nonisolated static func continuesNote(_ line: TimedLyric, start: Double, end: Double) -> String? {
         line.start < start && line.overlaps(start, end) ? "Continues into the clip" : nil
@@ -197,7 +214,12 @@ struct LyricLinesView: View {
 
     /// The label over the lines in the clip.
     private var clipHeader: some View {
-        Text(Self.clipHeaderTitle(start: start))
+        sectionHeader(Self.clipHeaderTitle(start: start))
+    }
+
+    /// A label over a group of lines: the lines in the clip, or the lines after it.
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.leading, 12)

@@ -47,6 +47,21 @@ struct LyricLinesTests {
         #expect(LyricLinesView.clipHeaderTitle(start: 270) == "In this clip · from 4:30.0")
     }
 
+    @Test func theAfterClipHeaderIsOverTheFirstLineAfterTheClipEnd() {
+        // The clip is 270 to 300 s. "Last" plays into the clip end; "Later" starts at the end.
+        let timed = [
+            TimedLyric(id: 0, start: 264.7, end: 271, text: "Before"),
+            TimedLyric(id: 1, start: 271, end: 296, text: "Inside"),
+            TimedLyric(id: 2, start: 296, end: 300, text: "Last"),
+            TimedLyric(id: 3, start: 300, end: 304, text: "Later"),
+            TimedLyric(id: 4, start: 304, end: 310, text: "Much later"),
+        ]
+        #expect(LyricLinesView.firstLineAfterClip(timed, end: 300) == 3)
+        #expect(LyricLinesView.firstLineAfterClip(timed, end: 290) == 2, "A line that starts after the end")
+        #expect(LyricLinesView.firstLineAfterClip(timed, end: 320) == nil, "No line after the clip")
+        #expect(LyricLinesView.afterClipHeaderTitle == "After this clip")
+    }
+
     @Test func theTimingLabelSaysTheDirection() {
         #expect(LyricLinesView.offsetLabel(0) == "On time")
         #expect(LyricLinesView.offsetLabel(1) == "1.0 s later")
