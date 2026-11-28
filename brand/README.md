@@ -19,5 +19,6 @@ Colors:
 In the app:
 
 - `app/SongClips/AppIcon.icon` is the app icon (Icon Composer). macOS 26 and later show its layers with the system glass look, in the light, dark and tinted modes. For macOS 15, Xcode makes flat images (`AppIcon.icns`) from the same file.
-- The dark look uses violet `#9973FF` for the frame and the clip bars.
+- **Accent color:** `app/SongClips/Assets.xcassets/AccentColor.colorset` is the one place for the app's accent color. The app uses it for the main buttons, selections, checkboxes, switches and links. It is violet `#6A3DE8` in light mode and `#8A5CFF` in dark mode; white text on it has a contrast of 6.1:1 and 4.2:1. To change it, open `Assets.xcassets › AccentColor` in Xcode and pick new colors for the two appearances, or edit the `Contents.json` of the color set. No Swift code has the color in it. macOS shows the accent color only when System Settings › Appearance › Theme Color is Multicolor (the default); a person who picks another color there sees that color.
+- The dark look of the icon uses violet `#9973FF` for the frame and the clip bars.
 - `icon-default-small.svg` is not used by the app: Xcode makes all sizes from the one icon file.
