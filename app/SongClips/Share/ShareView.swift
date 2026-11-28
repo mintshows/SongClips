@@ -56,18 +56,27 @@ struct ShareView: View {
                 HStack(alignment: .top, spacing: 28) {
                     ShareClipColumn(summary: summary)
                         .frame(width: 230)
+                        .padding([.leading, .vertical], 20)
+                    // The caption, the links and the sites scroll as one column. The site list has
+                    // no height of its own, so all its rows show. The scroll view runs from the top
+                    // to the footer and to the right edge, so its edge and its scroller show that
+                    // the column scrolls. The footer with the buttons stays in place.
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {
                             caption
                             links
                             sites
                         }
-                        .padding(.trailing, 4)
                         .frame(maxWidth: 680, alignment: .leading)
+                        .padding(.vertical, 20)
+                        .padding(.trailing, 20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .scrollBounceBehavior(.basedOnSize)
+                    // A fade above the footer while more sites follow below.
+                    .bottomScrollCue()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-                .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 Divider()
                 footer
@@ -191,6 +200,8 @@ struct ShareView: View {
                     if site != SocialSite.allCases.last { Divider() }
                 }
             }
+            // All rows at their natural height: the list never scrolls on its own.
+            .fixedSize(horizontal: false, vertical: true)
             // No fill under the rows: on a fill, the border of an unchecked box is faint.
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
         }

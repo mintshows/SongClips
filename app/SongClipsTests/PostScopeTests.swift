@@ -43,7 +43,7 @@ struct PostScopeTests {
 
     @Test func oneBrowserSite() {
         let scope = scope([.threads])
-        #expect(scope.title == "Open Threads")
+        #expect(scope.title == "Open Threads in Browser")
         #expect(scope.systemImage == "safari")
         #expect(scope.browser == [.threads])
         #expect(!scope.needsConfirmation)
@@ -61,7 +61,7 @@ struct PostScopeTests {
 
     @Test func severalBrowserSitesOpen() {
         let scope = scope([.threads, .x])
-        #expect(scope.title == "Open 2 Sites")
+        #expect(scope.title == "Open 2 Sites in Browser")
         #expect(scope.systemImage == "safari")
     }
 
@@ -70,7 +70,7 @@ struct PostScopeTests {
         let scope = scope([.bluesky, .mastodon], posted: [.bluesky], loggedIn: [.bluesky])
         #expect(scope.sites == [.mastodon])
         #expect(scope.needsLogin == [.mastodon])
-        #expect(scope.title == "Open Mastodon")
+        #expect(scope.title == "Open Mastodon in Browser")
         #expect(scope.summary == "Mastodon is not logged in, so it opens in your browser. The clip is on Bluesky already.")
     }
 
@@ -78,8 +78,17 @@ struct PostScopeTests {
         let scope = scope([.bluesky, .mastodon, .x])
         #expect(scope.direct.isEmpty)
         #expect(scope.needsLogin == [.bluesky, .mastodon])
-        #expect(scope.title == "Open 3 Sites")
+        #expect(scope.title == "Open 3 Sites in Browser")
         #expect(scope.summary == "Opens X. Bluesky and Mastodon are not logged in, so they open in your browser.")
+    }
+
+    @Test func browserTitlesSayThatABrowserOpens() {
+        // One site, or several: no site gets a direct post, so the title names the browser.
+        #expect(scope([.instagram]).title == "Open Instagram in Browser")
+        #expect(scope([.facebook, .threads, .x]).title == "Open 3 Sites in Browser")
+        // A site with a login posts directly, so the title stays "Post to …".
+        #expect(scope([.mastodon], loggedIn: [.mastodon]).title == "Post to Mastodon")
+        #expect(scope([.mastodon, .x], loggedIn: [.mastodon]).title == "Post to 2 Sites")
     }
 
     @Test func aTooLongDirectPostStopsTheButton() {
