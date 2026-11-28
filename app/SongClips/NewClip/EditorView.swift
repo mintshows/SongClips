@@ -347,7 +347,12 @@ private struct EditorClipView: View {
         }
         .sheet(isPresented: $showsLyrics) {
             if let song = clip.song {
-                LyricsSheet(model: session.lyrics, song: song, seconds: clip.source?.durationSeconds)
+                // The rows in the clip are marked, and the sheet opens at the first of them (D1).
+                // The clip is known when the audio is ready.
+                LyricsSheet(model: session.lyrics, song: song, seconds: clip.source?.durationSeconds,
+                            clip: session.isReady
+                                ? .init(start: clip.start, end: clip.end, offset: clip.lyricsOffset, songEnd: clip.duration)
+                                : nil)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .editLyrics)) { note in

@@ -84,6 +84,37 @@ struct LyricRows: Equatable, Sendable {
         return zip(times, times.dropFirst()).allSatisfy { $0 <= $1 }
     }
 
+    /// The rows that play in the clip from `start` to `end`, in seconds from the start of the song:
+    /// a row that still shows at the clip start, or that starts inside the clip. The rows are timed
+    /// as the Lyrics tab times them (`timed(offset:songEnd:)`): in time order, a line ends where the
+    /// next timed row starts, also an empty one, and `offset` is the lyrics timing of the source.
+    /// Rows without text and rows without a time that the app can read are never in the clip.
+    func clipRows(start: Double, end: Double, offset: Double = 0, songEnd: Double? = nil) -> Set<LyricRow.ID> {
+        guard end > start else { return [] }
+        // "[offset:+500]" moves all lines 0.5 s earlier, as `LRC.parse` reads it.
+        let tagOffset = tags.lazy.compactMap { tag in
+            tag.trimmingCharacters(in: .whitespaces)
+                .wholeMatch(of: #/\[offset:\s*([+-]?\d+)\s*\]/#.ignoresCase()).flatMap { Double($0.1) }
+        }.last.map { $0 / 1000 } ?? 0
+        // A stable sort keeps the order of rows with the same time.
+        let timed = rows.compactMap { row in row.seconds.map { (row: row, seconds: $0) } }
+            .enumerated()
+            .sorted { ($0.element.seconds, $0.offset) < ($1.element.seconds, $1.offset) }
+            .map(\.element)
+        let lines = timed.map {
+            LyricLine(time: max(0, $0.seconds - tagOffset), text: $0.row.text.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return Set(lines.timed(offset: offset, songEnd: songEnd)
+            .filter { $0.overlaps(start, end) }
+            .map { timed[$0.id].row.id })
+    }
+
+    /// The first row in the order of the rows that plays in the clip. Nil when no row does.
+    func firstClipRow(start: Double, end: Double, offset: Double = 0, songEnd: Double? = nil) -> LyricRow.ID? {
+        let ids = clipRows(start: start, end: end, offset: offset, songEnd: songEnd)
+        return rows.first { ids.contains($0.id) }?.id
+    }
+
     // MARK: Editing
 
     /// Adds an empty row after the row `id`, or at the end. Returns the new row.

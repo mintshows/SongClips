@@ -152,6 +152,83 @@ struct LyricRowsTests {
     }
 }
 
+/// The rows of the Lines editor that play in the clip: marked, and the sheet opens at the first (round 5, D1).
+@Suite("Lyric rows in the clip")
+struct LyricRowsClipTests {
+    /// The texts of the rows in the clip from 4:30 to 5:00, in the order of the rows.
+    private func inClip(_ rows: LyricRows, start: Double = 270, end: Double = 300, offset: Double = 0,
+                        songEnd: Double? = nil) -> [String] {
+        let ids = rows.clipRows(start: start, end: end, offset: offset, songEnd: songEnd)
+        return rows.rows.filter { ids.contains($0.id) }.map { $0.text.isEmpty ? "(\($0.time))" : $0.text }
+    }
+
+    private let song = LyricRows(text: """
+    [03:50.00]Far before
+    [04:20.00]Before the clip
+    [04:26.00]Continues into the clip
+    [04:33.00]Inside
+    [04:40.00]
+    No time
+    [04:45.00]Also inside
+    [4:75.00]Time the app cannot read
+    [05:00.00]At the clip end
+    [05:10.00]After
+    """)
+
+    @Test func rowsThatPlayInTheClipAreInTheClip() {
+        #expect(inClip(song) == ["Continues into the clip", "Inside", "Also inside"])
+        #expect(song.firstClipRow(start: 270, end: 300) == song.rows[2].id)
+    }
+
+    @Test func aLineThatStartsBeforeTheClipAndStillShowsIsInTheClip() {
+        // "Before the clip" ends at 4:26, where the next line starts: it does not show at 4:30.
+        #expect(!inClip(song).contains("Before the clip"))
+        #expect(inClip(song, start: 265).first == "Before the clip")
+    }
+
+    @Test func emptyRowsAndRowsWithoutATimeAreNeverInTheClip() {
+        let texts = inClip(song, start: 0, end: 400)
+        #expect(!texts.contains("(4:40.00)"), "An empty timed row only ends the line above it")
+        #expect(!texts.contains("No time"))
+        #expect(!texts.contains("Time the app cannot read"))
+        #expect(texts.count == 7)
+    }
+
+    @Test func anEmptyRowEndsTheLineAbove() {
+        // "Inside" ends at the empty row at 4:40, so a clip from 4:41 does not have it.
+        #expect(inClip(song, start: 281, end: 290) == ["Also inside"])
+    }
+
+    @Test func theLyricsTimingAndTheOffsetTagMoveTheRows() {
+        // 10 s later: "Before the clip" now plays from 4:30 to 4:36.
+        #expect(inClip(song, offset: 10) == ["Before the clip", "Continues into the clip", "Inside", "Also inside"])
+        // [offset:+10000] moves all lines 10 s earlier, as LRC reads it.
+        let tagged = LyricRows(text: "[offset:+10000]\n" + song.text)
+        // "Inside" then ends at 4:30, where the clip starts.
+        #expect(inClip(tagged) == ["Also inside", "At the clip end"])
+    }
+
+    @Test func theLastLineEndsAtTheEndOfTheSong() {
+        let rows = LyricRows(text: "[04:25.00]Last line")
+        #expect(inClip(rows) == ["Last line"], "The last line shows for 6 s")
+        #expect(inClip(rows, songEnd: 268).isEmpty)
+    }
+
+    @Test func rowsOutOfTimeOrderAreTimedInTimeOrder() {
+        let rows = LyricRows(text: "[04:45.00]Later\n[04:20.00]Earlier\n[04:35.00]Inside")
+        // "Earlier" ends at 4:35, the next line in time, not at 4:45.
+        #expect(inClip(rows) == ["Later", "Earlier", "Inside"])
+        #expect(rows.firstClipRow(start: 270, end: 300) == rows.rows[0].id, "The first in the order of the rows")
+    }
+
+    @Test func noClipOrNoRowInTheClipGivesNothing() {
+        #expect(song.clipRows(start: 300, end: 300).isEmpty)
+        #expect(song.firstClipRow(start: 0, end: 0) == nil)
+        #expect(LyricRows(text: "Plain line\nAnother line").clipRows(start: 0, end: 30).isEmpty)
+        #expect(song.firstClipRow(start: 600, end: 630) == nil)
+    }
+}
+
 /// The rows editor: adding, deleting and sorting lines can be undone.
 @Suite("Lyric rows undo") @MainActor
 struct LyricRowsUndoTests {
