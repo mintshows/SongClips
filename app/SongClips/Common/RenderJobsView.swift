@@ -154,10 +154,11 @@ struct RenderJobRow: View {
                     // The bar and the text show one value: the share of the whole job.
                     ProgressView(value: job.progress)
                         .progressViewStyle(.linear)
+                    // The status of the job is primary text, not metadata.
                     Text(job.progressText)
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                 case .done:
                     JobStatusLabel(text: "Saved in the library", systemImage: "checkmark.circle.fill", color: .green)
