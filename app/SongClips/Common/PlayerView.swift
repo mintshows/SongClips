@@ -63,23 +63,24 @@ struct PlayerControls: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            // A standard bordered button, with the symbol in full strength.
             Button(action: togglePlay) {
                 Label(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill")
                     .labelStyle(.iconOnly)
-                    .imageScale(.large)
-                    .foregroundStyle(.primary)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
-            .help(isPlaying ? "Pause the clip" : "Play the clip")
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .help(isPlaying ? "Pause" : "Play")
+            .accessibilityLabel(isPlaying ? "Pause" : "Play")
 
             Text(position.elapsedText)
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
             Scrubber(value: scrubPosition, range: position.range, onEditingChanged: scrub)
                 .accessibilityLabel("Playback position")
                 .accessibilityValue("\(position.elapsedText) of \(position.durationText)")
             Text(position.durationText)
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
         }
         .font(.callout.monospacedDigit())
