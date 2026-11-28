@@ -236,7 +236,7 @@ struct BestMatchLabel: View {
 }
 
 /// The selected audio source in the inspector of the search step (S05), with the Use This Audio
-/// button at the bottom (D2).
+/// button directly under it (D2).
 struct SourceSummaryView: View {
     var model: FindModel
     var song: SearchSong
@@ -257,7 +257,7 @@ struct SourceSummaryView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
-            VStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
                 LabeledContent("Uploader", value: source.channel ?? "YouTube")
                 if source.duration != nil {
                     LabeledContent("Length") {
@@ -271,10 +271,11 @@ struct SourceSummaryView: View {
                     ForEach(source.badges, id: \.self) { BadgeView(badge: $0) }
                 }
             }
-            Spacer(minLength: 0)
+            // Directly under the summary, so the action is next to the source that it uses.
             UseAudioButton(model: model, hasClip: hasClip, onNext: onNext)
                 .controlSize(.large)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.top, 4)
+            Spacer(minLength: 0)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
