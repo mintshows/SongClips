@@ -142,9 +142,21 @@ struct LyricsSheet: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Text(timedLines == 0 ? "No times" : "\(timedLines) timed lines")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    // What the marks at the start of the Time cells mean (issue #144). Only with marks.
+                    if mode == .lines && !clipRows.isEmpty {
+                        Label {
+                            Text("In this clip").foregroundStyle(.secondary)
+                        } icon: {
+                            ClipMark(isInClip: true)
+                        }
+                        .help("The lines with this mark play in the clip.")
+                    }
+                    Text(timedLines == 0 ? "No times" : "\(timedLines) timed lines")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize()
             }
             .font(.callout)
 
@@ -220,18 +232,15 @@ struct LyricsSheet: View {
     /// keep the order you give them. The clip plays the lines in time order, so the editor offers
     /// Sort by Time when they are not.
     private var linesEditor: some View {
-        let clipRows = clip.map { rows.lyrics.clipRows(start: $0.start, end: $0.end, offset: $0.offset, songEnd: $0.songEnd) } ?? []
+        let clipRows = clipRows
         return VStack(alignment: .leading, spacing: 0) {
             ScrollViewReader { proxy in
                 Table(rows.lyrics.rows, selection: $selection) {
                     TableColumn("Time") { row in
                         HStack(spacing: 4) {
                             // A mark at the leading edge for each line in the clip, as in the Lyrics tab.
-                            Capsule()
-                                .fill(clipRows.contains(row.id) ? Color.accentColor : .clear)
-                                .frame(width: 3, height: 14)
+                            ClipMark(isInClip: clipRows.contains(row.id))
                                 .help(clipRows.contains(row.id) ? "This line is in the clip." : "")
-                                .accessibilityHidden(true)
                             TextField("Time", text: field(row.id, \.time), prompt: Text("No time"))
                                 .monospacedDigit()
                                 .focused($rowField, equals: .time(row.id))
@@ -302,6 +311,11 @@ struct LyricsSheet: View {
             .background(.background)
             .overlay { ButtonBarBorder().stroke(.separator, lineWidth: 1) }
         }
+    }
+
+    /// The rows that play in the clip. Empty without a clip.
+    private var clipRows: Set<LyricRow.ID> {
+        clip.map { rows.lyrics.clipRows(start: $0.start, end: $0.end, offset: $0.offset, songEnd: $0.songEnd) } ?? []
     }
 
     /// Scrolls the Lines editor to the first row in the clip, without a change to the selection.
@@ -375,6 +389,19 @@ struct LyricsSheet: View {
             if mode == .lines { rows.load(text: text) }
             selection = []
         }
+    }
+}
+
+/// The mark at the leading edge of a row in the clip, as in the Lyrics tab. The legend above the
+/// table shows the same mark. VoiceOver reads "In the clip" on the Lyric field instead.
+private struct ClipMark: View {
+    var isInClip: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(isInClip ? Color.accentColor : .clear)
+            .frame(width: 3, height: 14)
+            .accessibilityHidden(true)
     }
 }
 
