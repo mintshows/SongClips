@@ -21,17 +21,25 @@ struct AboutView: View {
                 .frame(width: 120)
                 .padding(.vertical, 18)
 
-            Image("MintShowsLogo")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 120)
-                .accessibilityLabel("Mint Shows logo")
-                .padding(.bottom, 10)
             Text("By Mint Shows")
                 .font(.callout)
-            Link("mintshows.com", destination: AppInfo.websiteURL)
-                .font(.callout)
-                .padding(.top, 2)
+            // The Mint Shows logo is small and inline, before the address (#173).
+            Link(destination: AppInfo.websiteURL) {
+                HStack(spacing: 5) {
+                    Image("MintShowsLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 14)
+                        .accessibilityHidden(true)
+                    Text("mintshows.com")
+                }
+            }
+            .font(.callout)
+            // The link is the first control in the window, so it gets the keyboard focus. The
+            // focus ring showed as a violet border around the link.
+            .focusEffectDisabled()
+            .accessibilityLabel("mintshows.com")
+            .padding(.top, 4)
 
             Text(AppInfo.copyright)
                 .font(.caption)
