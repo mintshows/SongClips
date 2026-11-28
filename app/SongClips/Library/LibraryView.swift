@@ -527,6 +527,31 @@ private struct TileFrame<Art: View>: View {
     }
 }
 
+/// The caption of a grid tile: the title in up to two lines, and the rows under it.
+/// The rows stay directly under the title. The space for a second title line is kept below
+/// the last row, so all tiles of a grid row have the same height.
+private struct TileCaption<Rows: View>: View {
+    var title: String
+    @ViewBuilder var rows: Rows
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // A hidden copy with two title lines gives the height of the caption.
+            caption(reservesSpace: true)
+                .hidden()
+                .accessibilityHidden(true)
+            caption(reservesSpace: false)
+        }
+    }
+
+    private func caption(reservesSpace: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.headline).lineLimit(2, reservesSpace: reservesSpace)
+            rows
+        }
+    }
+}
+
 /// A clip that renders now, waits, or failed (issue #69): the artwork with a progress ring.
 private struct RenderingCard: View {
     var job: RenderJob
@@ -553,9 +578,8 @@ private struct RenderingCard: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 2) {
-                // Two lines, with the space kept, as the clip tiles.
-                Text(job.title).font(.headline).lineLimit(2, reservesSpace: true)
+            // The same caption as the clip tiles: the rows stay under the title.
+            TileCaption(title: job.title) {
                 Text(job.artist).foregroundStyle(.secondary).lineLimit(1)
                 HStack(spacing: 6) {
                     if job.errorMessage != nil {
@@ -601,10 +625,7 @@ private struct ClipCard: View {
                         .strokeBorder(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 3)
                         .padding(-4)
                 }
-            VStack(alignment: .leading, spacing: 2) {
-                // Two lines for a long title. Each tile keeps the space of two lines, so the
-                // lines under the titles stay aligned in a row.
-                Text(summary.song.title).font(.headline).lineLimit(2, reservesSpace: true)
+            TileCaption(title: summary.song.title) {
                 // The part of the song tells apart the clips of one song.
                 HStack(spacing: 6) {
                     Text(summary.song.artist).lineLimit(1)
