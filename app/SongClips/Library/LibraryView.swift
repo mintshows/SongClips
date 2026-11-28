@@ -758,18 +758,24 @@ struct ClipDetailView: View {
     enum Placement {
         /// The Library detail panel. The video has the inline AVKit controls.
         case panel
-        /// A clip window. The play button, the scrubber and the time stay under the video,
-        /// and the details use the width of the video.
+        /// A clip window. The play button, the scrubber and the time stay under the video, with
+        /// the width of the video. The details have one readable width, centered under it.
         case window
     }
 
     @State private var player: AVPlayer?
     @State private var paneHeight: CGFloat = 0
 
-    /// The width of the column in a clip window. The video fills the column and is at most
-    /// `maxVideoHeight` high. The column is 320 to 680 points wide, so the text stays easy to read.
+    /// The width of the column in a clip window: the width of the video, but 360 to 480 points,
+    /// so the text stays easy to read. A tall video is centered in the column.
     static func windowColumnWidth(videoAspectRatio: CGFloat, maxVideoHeight: CGFloat) -> CGFloat {
-        min(max(maxVideoHeight * videoAspectRatio, 320), 680)
+        max(windowPreviewWidth(videoAspectRatio: videoAspectRatio, maxVideoHeight: maxVideoHeight), 360)
+    }
+
+    /// The width of the video and of the play controls under it in a clip window. The video is
+    /// at most `maxVideoHeight` high and at most as wide as the widest column.
+    nonisolated static func windowPreviewWidth(videoAspectRatio: CGFloat, maxVideoHeight: CGFloat) -> CGFloat {
+        min((maxVideoHeight * videoAspectRatio).rounded(.down), 480)
     }
 
     var body: some View {
@@ -886,6 +892,11 @@ struct ClipDetailView: View {
                     PlayerControls(player: player, fallbackDuration: summary.clip.lengthSeconds)
                 }
             }
+            // In a clip window, the controls sit under the video with the width of the video.
+            .frame(width: placement == .window
+                   ? Self.windowPreviewWidth(videoAspectRatio: aspectRatio, maxVideoHeight: previewHeightLimit)
+                   : nil)
+            .frame(maxWidth: .infinity)
         } else {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)

@@ -31,11 +31,20 @@ struct WindowStateTests {
     }
 
     @Test func theClipWindowColumnHasTheWidthOfTheVideo() {
-        #expect(ClipDetailView.windowColumnWidth(videoAspectRatio: 1, maxVideoHeight: 560) == 560)
-        #expect(ClipDetailView.windowColumnWidth(videoAspectRatio: 9 / 16, maxVideoHeight: 560) == 320,
+        #expect(ClipDetailView.windowColumnWidth(videoAspectRatio: 1, maxVideoHeight: 420) == 420)
+        #expect(ClipDetailView.windowColumnWidth(videoAspectRatio: 9 / 16, maxVideoHeight: 560) == 360,
                 "A tall video does not make the details too narrow")
-        #expect(ClipDetailView.windowColumnWidth(videoAspectRatio: 16 / 9, maxVideoHeight: 560) == 680,
+        #expect(ClipDetailView.windowColumnWidth(videoAspectRatio: 16 / 9, maxVideoHeight: 560) == 480,
                 "A wide video does not make the column too wide")
+    }
+
+    @Test func theClipWindowControlsHaveTheWidthOfTheVideo() {
+        // The default window (760 × 820): the preview is at most 422 points high.
+        #expect(ClipDetailView.windowPreviewWidth(videoAspectRatio: 9 / 16, maxVideoHeight: 422) == 237)
+        #expect(ClipDetailView.windowColumnWidth(videoAspectRatio: 9 / 16, maxVideoHeight: 422) == 360)
+        #expect(ClipDetailView.windowPreviewWidth(videoAspectRatio: 1, maxVideoHeight: 422) == 422)
+        // A wide video fills the widest column, so it is lower than the limit.
+        #expect(ClipDetailView.windowPreviewWidth(videoAspectRatio: 16 / 9, maxVideoHeight: 560) == 480)
     }
 
     @Test func thePlayerControlsShowTheTimeAndTheEnd() {
