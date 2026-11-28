@@ -25,7 +25,7 @@ struct DirectPostingTests {
 
     @Test func threadHasTheCaptionVideoReplyAndCover() throws {
         let (db, id) = try library()
-        let thread = try #require(ClipThread.make(summary: try summary(db, id), draft: ShareDraft(caption: "  Hi  ")))
+        let thread = try #require(ClipThread.make(summary: try summary(db, id), draft: ShareDraft(caption: "  Hi  ", addLinks: true)))
         #expect(thread.caption == "Hi")
         #expect(thread.video == AppInfo.fileURL(forLibraryPath: "clips/X/a.mp4"))
         #expect(thread.videoSize == PixelSize(width: 1080, height: 1920))
@@ -47,7 +47,7 @@ struct DirectPostingTests {
     @Test func postingKeepsBothPartsInTheLibrary() async throws {
         let (db, id) = try library()
         let poster = FakePoster()
-        let thread = try #require(ClipThread.make(summary: try summary(db, id), draft: ShareDraft(caption: "Hi")))
+        let thread = try #require(ClipThread.make(summary: try summary(db, id), draft: ShareDraft(caption: "Hi", addLinks: true)))
         let date = Date(timeIntervalSince1970: 1_000)
         try await ThreadPosting(database: db, now: { date }).post(thread, clipId: id, existing: [], with: poster) { _ in }
 
@@ -63,7 +63,7 @@ struct DirectPostingTests {
         let (db, id) = try library()
         let poster = FakePoster()
         await poster.fail(reply: FakeError())
-        let thread = try #require(ClipThread.make(summary: try summary(db, id), draft: ShareDraft(caption: "Hi")))
+        let thread = try #require(ClipThread.make(summary: try summary(db, id), draft: ShareDraft(caption: "Hi", addLinks: true)))
         let posting = ThreadPosting(database: db)
 
         await #expect(throws: FakeError.self) {
@@ -84,7 +84,7 @@ struct DirectPostingTests {
         let (db, id) = try library()
         let poster = FakePoster()
         await poster.fail(clip: FakeError())
-        let thread = try #require(ClipThread.make(summary: try summary(db, id), draft: ShareDraft(caption: "Hi")))
+        let thread = try #require(ClipThread.make(summary: try summary(db, id), draft: ShareDraft(caption: "Hi", addLinks: true)))
         await #expect(throws: FakeError.self) {
             try await ThreadPosting(database: db).post(thread, clipId: id, existing: [], with: poster) { _ in }
         }
@@ -96,7 +96,7 @@ struct DirectPostingTests {
     @Test func deleteRemovesTheReplyFirst() async throws {
         let (db, id) = try library()
         let poster = FakePoster()
-        let thread = try #require(ClipThread.make(summary: try summary(db, id), draft: ShareDraft(caption: "Hi")))
+        let thread = try #require(ClipThread.make(summary: try summary(db, id), draft: ShareDraft(caption: "Hi", addLinks: true)))
         let posting = ThreadPosting(database: db)
         try await posting.post(thread, clipId: id, existing: [], with: poster) { _ in }
         try await posting.delete(clipId: id, existing: try summary(db, id).posts(on: .bluesky), with: poster)
@@ -116,7 +116,7 @@ struct DirectPostingTests {
     @Test func aSiteWithALoginPostsDirectly() throws {
         let (db, id) = try library()
         let (model, _) = try model(db, id, accounts: FakeAccounts())
-        model.draft = ShareDraft(caption: "Hi #NowPlaying", sites: [.bluesky, .mastodon, .x])
+        model.draft = ShareDraft(caption: "Hi #NowPlaying", sites: [.bluesky, .mastodon, .x], addLinks: true)
         #expect(model.postsDirectly(.bluesky))
         #expect(!model.postsDirectly(.mastodon))
         #expect(model.directSites == [.bluesky])
@@ -148,7 +148,7 @@ struct DirectPostingTests {
         let (db, id) = try library()
         let accounts = FakeAccounts()
         let (model, _) = try model(db, id, accounts: accounts)
-        model.draft = ShareDraft(caption: "Hi", sites: [.bluesky, .x])
+        model.draft = ShareDraft(caption: "Hi", sites: [.bluesky, .x], addLinks: true)
         await model.postSelected()
 
         #expect(model.errorMessage == nil)
@@ -172,7 +172,7 @@ struct DirectPostingTests {
         let accounts = FakeAccounts()
         await accounts.poster.fail(reply: FakeError())
         let (model, _) = try model(db, id, accounts: accounts)
-        model.draft = ShareDraft(caption: "Hi", sites: [.bluesky])
+        model.draft = ShareDraft(caption: "Hi", sites: [.bluesky], addLinks: true)
         await model.postSelected()
         #expect(model.errorMessage == "Bluesky: The fake site refused the post.")
         #expect(model.needsPost(on: .bluesky), "The reply is missing")

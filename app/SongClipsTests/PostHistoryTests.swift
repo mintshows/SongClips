@@ -6,7 +6,7 @@ import Testing
 /// Remove from History. The posts go to `FakePoster`.
 @MainActor @Suite("Post history")
 struct PostHistoryTests {
-    private func library(draft: ShareDraft? = ShareDraft(caption: "Hi", sites: [.bluesky]),
+    private func library(draft: ShareDraft? = ShareDraft(caption: "Hi", sites: [.bluesky], addLinks: true),
                          posts: [Post] = []) throws -> (AppDatabase, Int64) {
         let db = try AppDatabase.inMemory()
         let song = try db.saveSong(Song(artist: "A", title: "S"))
@@ -101,7 +101,7 @@ struct PostHistoryTests {
     }
 
     @Test func retryPostsTheClipWithTheSavedCaption() async throws {
-        let (db, id) = try library(draft: ShareDraft(caption: "Saved caption", sites: [.bluesky]), posts: [
+        let (db, id) = try library(draft: ShareDraft(caption: "Saved caption", sites: [.bluesky], addLinks: true), posts: [
             Post(clipId: 0, platform: "bluesky", part: 1, status: .failed, error: "Offline"),
         ])
         let accounts = FakeAccounts()

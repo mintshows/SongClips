@@ -182,7 +182,7 @@ struct MastodonTests {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let model = ShareModel(clipId: id, database: db, defaults: defaults, accounts: accounts)
-        model.draft = ShareDraft(caption: "Hi", sites: [.bluesky, .mastodon])
+        model.draft = ShareDraft(caption: "Hi", sites: [.bluesky, .mastodon], addLinks: true)
 
         #expect(model.directSites == [.bluesky, .mastodon])
         #expect(model.replyText(on: .mastodon) == "🎵 A — S\n\nSpotify: https://s/1")

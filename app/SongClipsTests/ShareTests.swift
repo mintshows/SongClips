@@ -87,12 +87,26 @@ struct ShareTests {
 
     @Test func textAddsTheLinksPost() {
         let links = "🎵 A — S\n\nSpotify: https://open.spotify.com/track/A"
-        var draft = ShareDraft(caption: "  Love this  ")
+        var draft = ShareDraft(caption: "  Love this  ", addLinks: true)
         #expect(draft.text(linksPost: links) == "Love this\n\n" + links)
         #expect(draft.text(linksPost: nil) == "Love this")
         draft.addLinks = false
         #expect(draft.text(linksPost: links) == "Love this")
-        #expect(ShareDraft(caption: "").text(linksPost: links) == links)
+        #expect(ShareDraft(caption: "", addLinks: true).text(linksPost: links) == links)
+    }
+
+    /// #166: a new post has no streaming links until the person checks the box.
+    @Test func theLinksAreOffForANewPost() throws {
+        #expect(ShareDraft().addLinks == false)
+        #expect(ShareDraft(caption: "Love this").text(linksPost: "Spotify: https://open.spotify.com/track/A") == "Love this")
+        let name = "ShareTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(ShareDraft(json: nil, defaults: defaults).addLinks == false)
+        // A draft from an older version with no links choice.
+        #expect(ShareDraft(json: #"{"caption":"Hi","sites":["x"]}"#, defaults: defaults).addLinks == false)
+        // A saved choice stays.
+        #expect(ShareDraft(json: #"{"caption":"Hi","sites":["x"],"addLinks":true}"#, defaults: defaults).addLinks)
     }
 
     @Test func draftJSONRoundTripAndUnknownSites() throws {
@@ -156,6 +170,7 @@ struct ShareTests {
         let model = ShareModel(clipId: id, database: db, defaults: defaults, accounts: FakeAccounts(names: [:]))
         #expect(model.linksPost == "links")
         model.draft.caption = "Hi"
+        model.draft.addLinks = true
         #expect(model.postText == "Hi\n\nlinks")
         #expect(model.count(on: .bluesky) == 9)
         model.setSelected(.x, true)
@@ -228,6 +243,7 @@ struct ShareTests {
         defer { pasteboard.releaseGlobally() }
         let model = ShareModel(clipId: id, database: db, accounts: FakeAccounts(names: [:]))
         model.draft.caption = "Hi"
+        model.draft.addLinks = true
         model.copyText(to: pasteboard)
         #expect(pasteboard.string(forType: .string) == "Hi\n\nlinks")
     }
