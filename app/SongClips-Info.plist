@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- The release stage after the version, for the About window (issue #153). Empty for a
+	     final release. CFBundleShortVersionString stays numbers only. -->
+	<key>SCReleaseStage</key>
+	<string>beta</string>
 	<!-- The Services menu item for selected text (issue #73). Xcode adds the other keys. -->
 	<key>NSServices</key>
 	<array>

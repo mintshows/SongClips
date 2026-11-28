@@ -281,13 +281,14 @@
 				INFOPLIST_FILE = "SongClips-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Song Clips";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Mint Shows";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Song Clips saves your clips to Photos.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Song Clips adds your clips to its own album in Photos.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mintshows.SongClips;
 				PRODUCT_MODULE_NAME = SongClips;
 				PRODUCT_NAME = "Song Clips";
@@ -309,13 +310,14 @@
 				INFOPLIST_FILE = "SongClips-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Song Clips";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Mint Shows";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Song Clips saves your clips to Photos.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Song Clips adds your clips to its own album in Photos.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mintshows.SongClips;
 				PRODUCT_MODULE_NAME = SongClips;
 				PRODUCT_NAME = "Song Clips";
@@ -331,7 +333,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mintshows.SongClipsTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
@@ -347,7 +349,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mintshows.SongClipsTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
