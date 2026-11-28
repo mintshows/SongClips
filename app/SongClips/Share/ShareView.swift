@@ -41,6 +41,7 @@ struct ShareView: View {
     @AppStorage(BlueskyLogin.handleKey) private var blueskyHandle = ""
     @AppStorage(MastodonLogin.accountKey) private var mastodonAccount = ""
     @State private var confirmsPost = false
+    @FocusState private var captionHasFocus: Bool
     /// Closes the screen. Nil shows no Done button.
     private let onDone: (() -> Void)?
 
@@ -117,27 +118,46 @@ struct ShareView: View {
     static let captionTitle = "Post Your Song Clip"
     static let captionPlaceholder = "Create the post to share your song clip"
 
+    /// The post text is the main part of the window (#167): a larger title with the song clip
+    /// mark, a taller text area, larger text and a border in the accent color. The border is
+    /// thicker while you type. The accent comes from the AccentColor color set.
     private var caption: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(Self.captionTitle).font(.headline)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                SongClipMark()
+                    .frame(height: 18)
+                    .foregroundStyle(.tint)
+                Text(Self.captionTitle)
+                    .font(.title3.weight(.semibold))
+            }
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $model.draft.caption)
-                    .font(.body)
+                    .font(.system(size: 15))
                     .scrollContentBackground(.hidden)
-                    .padding(6)
+                    .padding(10)
+                    .focused($captionHasFocus)
                     .accessibilityLabel(Self.captionTitle)
                 if model.draft.caption.isEmpty {
                     Text(Self.captionPlaceholder)
+                        .font(.system(size: 15))
                         .foregroundStyle(Color(nsColor: .placeholderTextColor))
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 10)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
-            .frame(minHeight: 80, maxHeight: 140)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
+            .frame(minHeight: 130, maxHeight: 220)
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(Color.accentColor.opacity(captionHasFocus ? 1 : 0.55),
+                                  lineWidth: captionHasFocus ? 2.5 : 1.5)
+            )
+            .shadow(color: Color.accentColor.opacity(captionHasFocus ? 0.25 : 0.1), radius: captionHasFocus ? 8 : 4)
+            .animation(.easeOut(duration: 0.15), value: captionHasFocus)
+            // The window opens with the cursor in the post text.
+            .defaultFocus($captionHasFocus, true)
 
             HStack(spacing: 6) {
                 Text("Hashtags:").font(.callout).foregroundStyle(.secondary)
