@@ -115,6 +115,10 @@ struct AppCommands: Commands {
         SidebarCommands()
         InspectorCommands()
 
+        CommandGroup(replacing: .appInfo) {
+            Button("About \(AppInfo.name)") { openWindow(id: AppInfo.aboutWindowID) }
+        }
+
         CommandGroup(replacing: .newItem) {
             // Each new clip opens in its own editor window (issue #70).
             Button("New Clip") { openWindow(id: AppInfo.editorWindowID, value: EditorRequest()) }

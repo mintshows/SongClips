@@ -9,6 +9,8 @@ enum AppInfo {
     static let clipWindowID = "clip"
     /// The editor window of one new clip (issue #70).
     static let editorWindowID = "editor"
+    /// The About window (issue #153).
+    static let aboutWindowID = "about"
 
     /// The name people see. It is also the default name of the Photos album
     /// (see `PhotosSettings.defaultAlbumName` for the album from before the rename).

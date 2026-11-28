@@ -76,6 +76,20 @@ struct SongClipsApp: App {
         Settings {
             SettingsView()
         }
+
+        // About Song Clips, in place of the standard About panel (issue #153). One window that
+        // fits its content, like the panel, and does not come back when the app opens again.
+        Window("About \(AppInfo.name)", id: AppInfo.aboutWindowID) {
+            AboutView()
+                .windowMinimizeBehavior(.disabled)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .windowBackgroundDragBehavior(.enabled)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
+        // Not in the Window menu: the app menu opens it.
+        .commandsRemoved()
     }
 }
 

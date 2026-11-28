@@ -32,4 +32,13 @@ struct AppInfoTests {
         #expect(AppInfo.versionText.hasPrefix("Version \(AppInfo.version)"))
         #expect(AppInfo.copyright.contains("Mint Shows"))
     }
+
+    @Test func theWindowsHaveTheirOwnIDs() {
+        let ids = [AppInfo.mainWindowID, AppInfo.clipWindowID, AppInfo.editorWindowID, AppInfo.aboutWindowID]
+        #expect(Set(ids).count == ids.count)
+    }
+
+    @Test func theAboutWindowLinksToTheWebsite() {
+        #expect(AppInfo.websiteURL.absoluteString == "https://mintshows.com")
+    }
 }
