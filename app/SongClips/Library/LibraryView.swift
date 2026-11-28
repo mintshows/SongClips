@@ -513,8 +513,9 @@ struct ClipCover: View {
     }
 }
 
-/// The square frame of a grid tile. The art fits in it, so square and tall art start and end
-/// at the same height, and the captions of a row stay on one line.
+/// The square frame of a grid tile. The art fills it and is cropped to the square, so every
+/// tile has the same size, and the captions of a row stay on one line. A tall cover (the frame
+/// of a vertical video, for an old clip without a cover image) fills the tile too.
 private struct TileFrame<Art: View>: View {
     @ViewBuilder var art: Art
 
@@ -524,6 +525,8 @@ private struct TileFrame<Art: View>: View {
             .overlay { art }
             .background(.quaternary.opacity(0.5))
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            // The cropped part of the art does not take clicks.
+            .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -561,7 +564,7 @@ private struct RenderingCard: View {
         VStack(alignment: .leading, spacing: 8) {
             TileFrame {
                 AsyncImage(url: job.artworkURL) { image in
-                    image.resizable().aspectRatio(contentMode: .fit)
+                    image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
                     Rectangle().fill(.quaternary)
                 }
@@ -610,7 +613,7 @@ private struct ClipCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TileFrame { ClipCover(summary: summary, contentMode: .fit) }
+            TileFrame { ClipCover(summary: summary) }
                 .overlay(alignment: .bottomTrailing) {
                     Text("\(Int(summary.clip.lengthSeconds.rounded())) s")
                         .font(.caption.monospacedDigit().bold())
