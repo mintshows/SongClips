@@ -41,12 +41,13 @@ struct PostScope: Equatable, Sendable {
     var needsConfirmation: Bool { !direct.isEmpty }
 
     /// The title of the button. It names the site when there is one, else the number of sites.
+    /// When no site gets a direct post, the title says that the sites open in the browser.
     var title: String {
         let sites = sites
         switch sites.count {
         case 0: return "Post to Sites"
-        case 1: return direct.isEmpty ? "Open \(sites[0].name)" : "Post to \(sites[0].name)"
-        default: return direct.isEmpty ? "Open \(sites.count) Sites" : "Post to \(sites.count) Sites"
+        case 1: return direct.isEmpty ? "Open \(sites[0].name) in Browser" : "Post to \(sites[0].name)"
+        default: return direct.isEmpty ? "Open \(sites.count) Sites in Browser" : "Post to \(sites.count) Sites"
         }
     }
 
