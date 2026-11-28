@@ -29,10 +29,10 @@ struct BlueskyAccountSection: View {
                         ErrorText(errorMessage).font(.caption)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if let missing {
-                        // Says why Log In is off.
+                        // Says why Log In is off. The user acts on it, so it is primary text.
                         Text(missing)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary)
                     }
                     Spacer()
                     if isBusy { ProgressView().controlSize(.small) }
