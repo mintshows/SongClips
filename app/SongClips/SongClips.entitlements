@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Release builds only, with the hardened runtime (issue #154). The app is not sandboxed.
+	     The hardened runtime needs this key for PhotoKit: the app saves clips to Photos and adds
+	     them to its own album. WKWebView, AVFoundation, URLSession, the Keychain, Spotlight,
+	     notifications, the Services menu and the helper tools need no entitlement. -->
+	<key>com.apple.security.personal-information.photos-library</key>
+	<true/>
+</dict>
+</plist>
