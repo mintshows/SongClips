@@ -10,9 +10,7 @@ struct AboutView: View {
                 .frame(width: 96, height: 96)
                 .accessibilityHidden(true)
                 .padding(.bottom, 8)
-            Text(AppInfo.name)
-                .font(.title2)
-                .fontWeight(.semibold)
+            wordmark
             Text(AppInfo.versionText)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -47,6 +45,15 @@ struct AboutView: View {
         .padding(.top, 8)
         .padding(.bottom, 24)
         .fixedSize()
+    }
+
+    /// The name in the style of the wordmark (brand/wordmark-*.svg): SF Pro Rounded, with
+    /// "Song" at weight 500 and "Clips" at weight 800. It is text, so it is sharp in both modes.
+    private var wordmark: some View {
+        Text("\(Text("Song").fontWeight(.medium)) \(Text("Clips").fontWeight(.heavy))")
+            .font(.system(size: 26, design: .rounded))
+            .tracking(-0.3)
+            .accessibilityLabel(AppInfo.name)
     }
 }
 
