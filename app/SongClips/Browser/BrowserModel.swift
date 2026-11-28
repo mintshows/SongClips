@@ -67,6 +67,11 @@ final class BrowserModel {
         "\(summary.song.artist) – \(summary.song.title)"
     }
 
+    /// The window subtitle: the chosen clip, or "No clip chosen".
+    static func subtitle(for clip: ClipSummary?) -> String {
+        clip.map(menuTitle(of:)) ?? "No clip chosen"
+    }
+
     /// Opens a page of a site for a clip (from the Share screen).
     func open(_ site: SocialSite, url: URL, clipId: Int64, summaries: [ClipSummary]) {
         self.clipId = clipId

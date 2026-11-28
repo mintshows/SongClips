@@ -121,6 +121,12 @@ struct BrowserTests {
         #expect(BrowserModel.noClipTitle == "Choose a Clip…")
     }
 
+    @MainActor @Test func theSubtitleNamesTheChosenClip() throws {
+        let (_, summary) = try libraryWithClip()
+        #expect(BrowserModel.subtitle(for: summary) == "A – S")
+        #expect(BrowserModel.subtitle(for: nil) == "No clip chosen")
+    }
+
     @MainActor @Test func markPostedKeepsTheAddress() throws {
         let (db, summary) = try libraryWithClip()
         let model = BrowserModel(database: db)

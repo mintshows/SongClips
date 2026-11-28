@@ -40,6 +40,15 @@ enum LibraryFilter: Hashable, Identifiable {
         }
     }
 
+    /// The window subtitle of a group: "10 clips", "1 clip" or "No clips".
+    static func countText(_ count: Int) -> String {
+        switch count {
+        case 0: "No clips"
+        case 1: "1 clip"
+        default: "\(count) clips"
+        }
+    }
+
     func includes(_ summary: ClipSummary) -> Bool {
         switch (self, summary.postState) {
         case (.all, _): true

@@ -25,8 +25,7 @@ struct BrowserView: View {
                 .overlay(alignment: .bottomTrailing) { NoticeView(tab: tab).padding(16) }
         }
         .navigationTitle("Post in Browser")
-        // The Library sets no subtitle, so the subtitle goes away with this screen.
-        .navigationSubtitle(model.clip.map(BrowserModel.menuTitle(of:)) ?? "")
+        .navigationSubtitle(BrowserModel.subtitle(for: model.clip))
         .onAppear {
             model.update(summaries: summaries)
             tab.loadHomeIfEmpty()

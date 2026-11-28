@@ -54,6 +54,7 @@ struct LibraryView: View {
             content
         }
         .navigationTitle(model.filter == .all ? "Library" : model.filter.title)
+        .navigationSubtitle(LibraryFilter.countText(model.count(for: model.filter)))
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search the library")
         .toolbar {
             ToolbarItem {

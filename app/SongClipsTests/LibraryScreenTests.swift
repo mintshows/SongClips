@@ -45,6 +45,12 @@ struct LibraryScreenTests {
         #expect(Set(LibraryFilter.postStates + LibraryFilter.formats).count == 8, "Each group has its own sidebar tag")
     }
 
+    @Test func theSubtitleCountsTheClipsOfTheGroup() {
+        #expect(LibraryFilter.countText(0) == "No clips")
+        #expect(LibraryFilter.countText(1) == "1 clip")
+        #expect(LibraryFilter.countText(10) == "10 clips")
+    }
+
     @Test func postStateText() {
         #expect(summary().postStateText == "Not posted")
         #expect(summary(posts: [.posted]).postStateText == "Posted on 1 site")
