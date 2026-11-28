@@ -81,6 +81,23 @@ struct LyricLinesTests {
         #expect(LyricLaneView.emptyText(phase: .failed("No network"), lyrics: nil).reason == "No network")
     }
 
+    @Test func narrowLaneBlocksShowWholeWordsOrNoText() {
+        // 5 pt for each character. A block has 4 pt at each side of the text.
+        let measure = { (text: String) in CGFloat(text.count * 5) }
+        func label(_ text: String, _ width: CGFloat) -> String { LyricLaneView.blockLabel(text, width: width, measure: measure) }
+        #expect(label("Why should I", 40) == "Why…", "No cut words such as \"Why sh…\"")
+        #expect(label("Why should I", 28) == "Why…", "\"Why…\" needs 20 pt and 8 pt of space")
+        #expect(label("Why should I", 27) == "", "The first word does not fit")
+        #expect(label("Oh my dear", 48) == "Oh my…")
+        #expect(label("I follow", 50) == "I follow", "The whole line fits")
+        #expect(label("Oh", 18) == "Oh")
+        #expect(label("Everybody", 50) == "", "One word that does not fit gives no text")
+        #expect(label("Why should I follow you", 60) == "Why should I follow you", "60 pt and wider: the line, cut at the end")
+        // The real font: a long word does not fit a narrow block, and a short one does.
+        #expect(LyricLaneView.blockLabel("Everybody", width: 30) == "")
+        #expect(LyricLaneView.blockLabel("Oh", width: 30) == "Oh")
+    }
+
     @Test func theEmptyLaneHasTheLyricsButtonWithEachReason() {
         #expect(!LyricLaneView.showsLyricsButton(phase: .idle))
         #expect(!LyricLaneView.showsLyricsButton(phase: .searching))

@@ -774,7 +774,7 @@ struct LyricLaneView: View {
                     }
             )
         }
-        .help("Drag to move all lyric lines. Click a line to start the clip there.")
+        .help(Self.laneHelp)
         .accessibilityElement()
         .accessibilityLabel("Lyrics timing")
         .accessibilityValue(LyricLinesView.offsetLabel(offset))
@@ -788,7 +788,7 @@ struct LyricLaneView: View {
         let playing = playhead.map { $0 >= line.start && $0 < line.end } ?? false
         let fill: Color = playing ? Color.accentColor.opacity(0.7) : inside ? Color.accentColor.opacity(0.35)
             : Color.secondary.opacity(Self.neutralOpacity(colorScheme))
-        return Text(width >= 28 ? line.text : "")
+        return Text(Self.blockLabel(line.text, width: width))
             .font(.caption2)
             .lineLimit(1)
             .foregroundStyle(inside ? .primary : .secondary)
@@ -796,7 +796,42 @@ struct LyricLaneView: View {
             .frame(width: width, height: height, alignment: .leading)
             .background(fill, in: RoundedRectangle(cornerRadius: 4))
             .clipShape(RoundedRectangle(cornerRadius: 4))
+            // The full line, also when the block is too narrow for its text.
+            .help(line.text.isEmpty ? Self.laneHelp : "\(line.text)\n\n\(Self.laneHelp)")
             .offset(x: x, y: 4)
+    }
+
+    nonisolated static let laneHelp = "Drag to move all lyric lines. Click a line to start the clip there."
+
+    /// A block at least this wide shows its line, cut at the end when it does not fit.
+    nonisolated static let cutTextWidth: CGFloat = 60
+    /// The space at each side of the text in a block.
+    nonisolated static let blockPadding: CGFloat = 4
+
+    /// The text of a lane block of `width` points for the line `text` (issue #144). A block of at
+    /// least `cutTextWidth` shows the line, cut at the end when it does not fit. A narrower block
+    /// shows whole words only: the words that fit, with "…" when words are left out. When even the
+    /// first word does not fit, the block has no text. `measure` gives the width of a text.
+    nonisolated static func blockLabel(_ text: String, width: CGFloat,
+                                       measure: (String) -> CGFloat = captionWidth) -> String {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        if width >= cutTextWidth { return text }
+        let room = width - 2 * blockPadding
+        if measure(text) <= room { return text }
+        let words = text.split(whereSeparator: \.isWhitespace)
+        var label = ""
+        for count in words.indices.dropLast() {
+            let candidate = words[...count].joined(separator: " ") + "…"
+            guard measure(candidate) <= room else { break }
+            label = candidate
+        }
+        return label
+    }
+
+    /// The width of `text` in the font of the lane blocks.
+    nonisolated static func captionWidth(_ text: String) -> CGFloat {
+        let font = NSFont.preferredFont(forTextStyle: .caption2)
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }
 }
 
