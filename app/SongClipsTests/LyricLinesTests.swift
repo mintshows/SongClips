@@ -36,6 +36,17 @@ struct LyricLinesTests {
         #expect(!line.overlaps(0, 10))
     }
 
+    @Test func aLineFromBeforeTheClipSaysThatItContinues() {
+        // The clip is 270 to 300 s (4:30.0). The line at 4:24.7 still shows at 4:30.0.
+        let before = TimedLyric(id: 0, start: 264.7, end: 271, text: "Yeah I")
+        #expect(LyricLinesView.continuesNote(before, start: 270, end: 300) == "Continues into the clip")
+        let atStart = TimedLyric(id: 1, start: 270, end: 274, text: "On time")
+        #expect(LyricLinesView.continuesNote(atStart, start: 270, end: 300) == nil)
+        let ended = TimedLyric(id: 2, start: 260, end: 270, text: "Gone")
+        #expect(LyricLinesView.continuesNote(ended, start: 270, end: 300) == nil, "It ends at the clip start")
+        #expect(LyricLinesView.clipHeaderTitle(start: 270) == "In this clip · from 4:30.0")
+    }
+
     @Test func theTimingLabelSaysTheDirection() {
         #expect(LyricLinesView.offsetLabel(0) == "On time")
         #expect(LyricLinesView.offsetLabel(1) == "1.0 s later")
