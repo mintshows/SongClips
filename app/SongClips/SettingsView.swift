@@ -39,11 +39,12 @@ struct SettingsView: View {
             }
             .formStyle(.grouped)
             #if DEBUG
-            // Test hook: -SCSettingsScroll bottom shows the end of the form (Download Tools).
+            // Test hook: -SCSettingsScroll bottom shows the end of the form. The top of Download Tools
+            // goes to the top edge, so the whole section shows (the scroll stops at the end of the form).
             .task {
                 guard UserDefaults.standard.string(forKey: "SCSettingsScroll") == "bottom" else { return }
                 try? await Task.sleep(for: .seconds(0.5))
-                proxy.scrollTo(SettingsView.toolsSection, anchor: .bottom)
+                proxy.scrollTo(SettingsView.toolsSection, anchor: .top)
             }
             #endif
         }
@@ -63,12 +64,12 @@ struct SettingsView: View {
     }
 }
 
-/// The versions of yt-dlp and deno, and a button that updates yt-dlp now (#28).
+/// The versions of yt-dlp and deno, and a button that checks for a newer yt-dlp and installs it (#28).
 struct HelperToolsSection: View {
     @State private var version: String?
     @State private var message: String?
     @State private var isUpdating = false
-    /// The last update check, from the check at launch or Update yt-dlp Now.
+    /// The last update check, from the check at launch or Check for Updates.
     @State private var lastCheck = UserDefaults.standard.object(forKey: HelperTools.lastCheckKey) as? Date
     private let tools = HelperTools.app
 
@@ -79,8 +80,10 @@ struct HelperToolsSection: View {
                                                                                                 canUpdate: tools.canUpdate))
             LabeledContent("JavaScript runtime", value: tools.deno() == nil ? "None" : "deno")
             HStack {
-                Button("Update yt-dlp Now", action: update)
+                // The app cannot know of a newer version without a check, so the button says "Check".
+                Button("Check for Updates", action: update)
                     .disabled(isUpdating || !tools.canUpdate)
+                    .help("Check for a newer yt-dlp and install it")
                 if isUpdating { ProgressView().controlSize(.small) }
             }
         } header: {

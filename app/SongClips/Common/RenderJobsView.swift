@@ -87,7 +87,9 @@ struct RenderJobList: View {
             HStack {
                 Text("Render Jobs").font(.headline)
                 Spacer()
+                // The plain action. Show in Library in a done row is the stronger one.
                 Button("Clear Finished") { queue.clearFinished() }
+                    .buttonStyle(.borderless)
                     .disabled(!queue.jobs.contains { !$0.isActive })
                     .help("Remove the finished clips from this list")
             }
@@ -154,10 +156,11 @@ struct RenderJobRow: View {
                     // The bar and the text show one value: the share of the whole job.
                     ProgressView(value: job.progress)
                         .progressViewStyle(.linear)
+                    // The status of the job is primary text, not metadata.
                     Text(job.progressText)
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                 case .done:
                     JobStatusLabel(text: "Saved in the library", systemImage: "checkmark.circle.fill", color: .green)
@@ -186,6 +189,8 @@ struct RenderJobRow: View {
                 .accessibilityLabel("Cancel Render")
         case .done(let id):
             Button("Show in Library") { onShow(id) }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .help("Show the clip in the Library")
         case .failed, .cancelled:
             Button("Try Again") { queue.tryAgain(job) }

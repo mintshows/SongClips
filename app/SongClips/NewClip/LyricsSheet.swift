@@ -17,6 +17,17 @@ struct LyricsSheet: View {
 
         /// Lines for lyrics with times, Text for lyrics without times.
         static func preferred(for text: String) -> Mode { LRC.isSynced(text) ? .lines : .text }
+
+        /// The help lines above the editor: the time format, and in Lines mode how to edit a row.
+        var helpLines: [String] {
+            switch self {
+            case .lines:
+                ["Give a line its time to sync it, for example 1:42.50. Lines with times give synced lyrics.",
+                 "Double-click a time or a line to edit it."]
+            case .text:
+                ["A line can start with its time, for example [01:42.50]. Lines with times give synced lyrics."]
+            }
+        }
     }
 
     /// A field in a row of the Lines editor.
@@ -104,15 +115,20 @@ struct LyricsSheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            // The help and the count are secondary text, set on each text so nothing makes them lighter.
             HStack(alignment: .firstTextBaseline) {
-                Text(mode == .lines
-                     ? "Give a line its time to sync it, for example 1:42.50. Lines with times give synced lyrics."
-                     : "A line can start with its time, for example [01:42.50]. Lines with times give synced lyrics.")
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(mode.helpLines, id: \.self) { line in
+                        Text(line).foregroundStyle(.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Text(timedLines == 0 ? "No times" : "\(timedLines) timed lines").monospacedDigit()
+                Text(timedLines == 0 ? "No times" : "\(timedLines) timed lines")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.callout)
 
             Group {
                 switch mode {
@@ -217,18 +233,22 @@ struct LyricsSheet: View {
             }
             .onDeleteCommand { deleteRows(selection) }
 
-            HStack(spacing: 2) {
+            // The standard button bar at the bottom edge of the table: small square buttons with a
+            // divider after each. Add Line adds after the selected line, or at the end.
+            HStack(spacing: 0) {
                 Button { addRow(after: lastRow(in: selection)) } label: {
-                    Image(systemName: "plus").frame(width: 20, height: 18)
+                    Image(systemName: "plus").frame(width: 24, height: 22).contentShape(Rectangle())
                 }
-                .help("Adds a line after the selected line, or at the end.")
+                .help("Add Line")
                 .accessibilityLabel("Add Line")
+                Divider()
                 Button { deleteRows(selection) } label: {
-                    Image(systemName: "minus").frame(width: 20, height: 18)
+                    Image(systemName: "minus").frame(width: 24, height: 22).contentShape(Rectangle())
                 }
                 .disabled(selection.isEmpty)
-                .help("Deletes the selected lines.")
+                .help("Delete Line")
                 .accessibilityLabel("Delete Line")
+                Divider()
                 Spacer()
                 if !rows.lyrics.tags.isEmpty {
                     Text("Tags kept: \(rows.lyrics.tags.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " "))")
@@ -240,11 +260,15 @@ struct LyricsSheet: View {
                 if !rows.lyrics.isInTimeOrder {
                     Text("The lines are not in time order.").foregroundStyle(.secondary)
                     Button("Sort by Time") { rows.sortByTime() }
+                        .padding(.leading, 6)
                 }
             }
+            .padding(.trailing, 8)
+            .frame(height: 22)
             .buttonStyle(.borderless)
             .font(.callout)
-            .padding(.top, 6)
+            .background(.background)
+            .overlay { ButtonBarBorder().stroke(.separator, lineWidth: 1) }
         }
     }
 
@@ -307,5 +331,19 @@ struct LyricsSheet: View {
             if mode == .lines { rows.load(text: text) }
             selection = []
         }
+    }
+}
+
+/// The border of a button bar under a bordered table: the left, bottom and right edges. The top
+/// edge is the bottom border of the table, so the bar and the table are one box.
+private struct ButtonBarBorder: Shape {
+    func path(in rect: CGRect) -> Path {
+        let box = rect.insetBy(dx: 0.5, dy: 0.5)
+        var path = Path()
+        path.move(to: CGPoint(x: box.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: box.minX, y: box.maxY))
+        path.addLine(to: CGPoint(x: box.maxX, y: box.maxY))
+        path.addLine(to: CGPoint(x: box.maxX, y: rect.minY))
+        return path
     }
 }
