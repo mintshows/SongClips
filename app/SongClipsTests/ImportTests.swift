@@ -95,6 +95,44 @@ struct ImportTests {
         #expect(try db.clipSummaries().count == 1)
     }
 
+    @Test @MainActor func theButtonCountsTheClipsThatAreNotInTheLibrary() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "import-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: "SocialSongClips")
+        let day = folder.appending(path: "2026-11-17")
+        try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+        let db = try AppDatabase.inMemory()
+        let model = LibraryModel(database: db, filesRoot: root.appending(path: "support")) { _ in }
+        #expect(model.newOldClipCount == nil)
+
+        await model.countOldClips(in: folder)
+        #expect(model.newOldClipCount == 0)
+        await model.countOldClips(in: root.appending(path: "missing"))
+        #expect(model.newOldClipCount == 0)
+
+        try Data("not a real video".utf8).write(to: day.appending(path: "The Verve - Slide Away (3m02s, 60s).mp4"))
+        await model.countOldClips(in: folder)
+        #expect(model.newOldClipCount == 1)
+
+        _ = await OldClipImporter(database: db, folder: folder, supportFolder: root.appending(path: "support")).run()
+        await model.countOldClips(in: folder)
+        #expect(model.newOldClipCount == 0)
+    }
+
+    @Test func importButtonRule() {
+        // Before the first count, the button works.
+        #expect(LibraryModel.canImportOldClips(isImporting: false, newClipCount: nil))
+        #expect(LibraryModel.canImportOldClips(isImporting: false, newClipCount: 2))
+        #expect(!LibraryModel.canImportOldClips(isImporting: false, newClipCount: 0))
+        #expect(!LibraryModel.canImportOldClips(isImporting: true, newClipCount: 2))
+        #expect(LibraryModel.importOldClipsHelp(isImporting: false, newClipCount: 0).hasPrefix("There are no new clips"))
+        #expect(LibraryModel.importOldClipsHelp(isImporting: false, newClipCount: 1).hasPrefix("Import the clip that"))
+        #expect(LibraryModel.importOldClipsHelp(isImporting: false, newClipCount: 3).hasPrefix("Import the 3 clips"))
+        #expect(LibraryModel.importOldClipsHelp(isImporting: false, newClipCount: nil)
+            == "Import the clips that the old scripts saved in iCloud Drive › SocialSongClips")
+        #expect(LibraryModel.importOldClipsHelp(isImporting: true, newClipCount: 3).contains("being imported"))
+    }
+
     @Test func messages() {
         typealias Report = OldClipImporter.Report
         #expect(LibraryModel.importMessage(for: Report(), automatic: true) == nil)

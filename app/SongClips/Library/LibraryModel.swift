@@ -308,6 +308,9 @@ final class LibraryModel: UndoRegistering {
 
     private(set) var notice: Notice?
     private(set) var isImporting = false
+    /// The old clips in iCloud Drive › SocialSongClips that are not in the library yet, or nil
+    /// before the first count.
+    private(set) var newOldClipCount: Int?
     /// The clips that are being saved to Photos now.
     private(set) var savingToPhotos: Set<Int64> = []
 
@@ -320,6 +323,32 @@ final class LibraryModel: UndoRegistering {
         isImporting = false
         notice = Self.importMessage(for: report, automatic: automatic)
             .map { Notice(text: $0, systemImage: "icloud.and.arrow.down") }
+        await countOldClips()
+    }
+
+    /// Counts the old clips that an import would add. It reads the folder off the main actor.
+    func countOldClips(in folder: URL = OldClipImporter.defaultFolder) async {
+        let importer = OldClipImporter(database: database, folder: folder)
+        newOldClipCount = await Task.detached { importer.newVideoFiles().count }.value
+    }
+
+    /// True when Import Old Clips can do something: no import runs now, and the folder has clips
+    /// that are not in the library yet. Before the first count, the button works: the import
+    /// then reports what it found.
+    nonisolated static func canImportOldClips(isImporting: Bool, newClipCount: Int?) -> Bool {
+        !isImporting && newClipCount != 0
+    }
+
+    /// The help of the Import Old Clips button. It tells why the button is off.
+    nonisolated static func importOldClipsHelp(isImporting: Bool, newClipCount: Int?) -> String {
+        let place = "iCloud Drive › SocialSongClips"
+        if isImporting { return "The clips from the old scripts are being imported" }
+        return switch newClipCount {
+        case 0: "There are no new clips from the old scripts in \(place)"
+        case 1: "Import the clip that the old scripts saved in \(place)"
+        case let count?: "Import the \(count) clips that the old scripts saved in \(place)"
+        case nil: "Import the clips that the old scripts saved in \(place)"
+        }
     }
 
     func dismissNotice() { notice = nil }

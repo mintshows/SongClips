@@ -50,6 +50,7 @@ struct StyleView: View {
                     }
                     .frame(width: 400)
                     .scrollIndicators(.automatic)
+                    .bottomScrollCue()
                 }
                 .padding(20)
             } else {
@@ -58,6 +59,7 @@ struct StyleView: View {
                         .padding(16)
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
+                .bottomScrollCue()
             }
         }
         .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
