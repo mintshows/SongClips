@@ -5,8 +5,9 @@ import Foundation
 struct ShareDraft: Codable, Equatable, Sendable {
     var caption = ""
     var sites: [SocialSite] = SocialSite.defaultSelection
-    /// Adds the links post (the streaming links) after the caption.
-    var addLinks = true
+    /// Adds the links post (the streaming links) after the caption. It is off for a new post
+    /// (#166): the person checks it to add the links.
+    var addLinks = false
 
     /// The text of a post in the browser: the caption, then the links post when `addLinks` is on.
     /// A direct post (`ClipThread`) puts the links in a reply instead.
@@ -22,7 +23,7 @@ struct ShareDraft: Codable, Equatable, Sendable {
         (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    init(caption: String = "", sites: [SocialSite] = SocialSite.defaultSelection, addLinks: Bool = true) {
+    init(caption: String = "", sites: [SocialSite] = SocialSite.defaultSelection, addLinks: Bool = false) {
         self.caption = caption
         self.sites = sites
         self.addLinks = addLinks
@@ -45,7 +46,7 @@ struct ShareDraft: Codable, Equatable, Sendable {
         // A site that a later version removes is left out, not an error.
         let raw = try c.decodeIfPresent([String].self, forKey: .sites) ?? []
         sites = raw.compactMap(SocialSite.init(rawValue:))
-        addLinks = try c.decodeIfPresent(Bool.self, forKey: .addLinks) ?? true
+        addLinks = try c.decodeIfPresent(Bool.self, forKey: .addLinks) ?? false
     }
 }
 

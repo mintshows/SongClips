@@ -72,7 +72,7 @@ struct BrowserTests {
     }
 
     @MainActor @Test func openChoosesTheSiteAndTheClip() throws {
-        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: "Hi"))
+        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: "Hi", addLinks: true))
         let model = BrowserModel(database: db)
         model.open(.threads, url: URL(string: "about:blank")!, clipId: summary.clip.id!, summaries: [summary])
         #expect(model.selectedSite == .threads)
@@ -145,7 +145,7 @@ struct BrowserTests {
     }
 
     @MainActor @Test func shareScreenOpensBrowserSitesInTheApp() throws {
-        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: "Hi", sites: [.threads, .x]))
+        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: "Hi", sites: [.threads, .x], addLinks: true))
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("BrowserTests-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
         let log = OpenLog()
