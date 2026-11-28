@@ -21,9 +21,9 @@ song.link and Amazon Music use SF Symbols.
 
 ## Bundled tools
 
-The macOS app bundles two command-line tools in `SongClips.app/Contents/Helpers`.
+The macOS app bundles two command-line tools in `Song Clips.app/Contents/Helpers`.
 `tools/fetch-helpers.sh` downloads them from their official releases at build time. The license texts are
-in `SongClips.app/Contents/Resources/HelperLicenses`.
+in `Song Clips.app/Contents/Resources/HelperLicenses`.
 
 | Tool | Use | License |
 | --- | --- | --- |

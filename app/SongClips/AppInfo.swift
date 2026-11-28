@@ -1,6 +1,7 @@
 import Foundation
 
-/// App-wide names and folders. The app name is a placeholder until issue #2 is decided.
+/// App-wide names and folders. The app is called Song Clips (issues #2 and #153). The bundle
+/// identifier, folders and stored keys keep the old one-word name, so existing data keeps working.
 enum AppInfo {
     /// The ID of the main window, for File > New Window.
     static let mainWindowID = "main"
@@ -11,7 +12,7 @@ enum AppInfo {
 
     /// The name people see. It is also the default name of the Photos album.
     static var name: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "SongClips"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Song Clips"
     }
 
     /// ~/Library/Application Support/<bundle identifier>/

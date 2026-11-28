@@ -10,7 +10,7 @@
 # deno has a fixed version and a fixed SHA-256 sum, because yt-dlp is tested with it.
 #
 # The build phase "Copy helper tools" runs this script, then copies the files into
-# SongClips.app/Contents/Helpers/. app/Helpers/ is not in git.
+# Song Clips.app/Contents/Helpers/. app/Helpers/ is not in git.
 #
 #   sh tools/fetch-helpers.sh            yt-dlp and deno
 #   sh tools/fetch-helpers.sh --yt-dlp   only a newer yt-dlp, when there is one
