@@ -17,6 +17,12 @@ struct BrowserView: View {
             SiteTabs(model: model)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
+            if model.clip != nil {
+                // What to do on the site, so the video gets into the post (#168).
+                PostSteps(model: model)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
             Divider()
             AddressBar(tab: tab)
                 .padding(.horizontal, 12)
@@ -36,13 +42,10 @@ struct BrowserView: View {
     }
 }
 
-/// The clip to post: drag it into the page, copy the text, and mark the post.
+/// The clip to post: its cover (drag it into the page) and the clip menu.
 private struct ClipBar: View {
     @Bindable var model: BrowserModel
     var summaries: [ClipSummary]
-    @State private var showsMarkSheet = false
-    @State private var postURL = ""
-    @State private var copied = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -61,26 +64,12 @@ private struct ClipBar: View {
                     .accessibilityLabel("Clip video. Drag it into the page.")
                 VStack(alignment: .leading, spacing: 2) {
                     clipPicker
-                    Text("When the site asks for a file, the app gives it this clip. You can also drag the cover into the page.")
+                    Text("Do the 3 steps below to post this clip on \(model.selectedSite.name).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Button {
-                    model.copyText()
-                    copied = true
-                } label: {
-                    Label(copied ? "Copied. Press ⌘V in the site" : "Copy Text", systemImage: copied ? "checkmark" : "doc.on.doc")
-                }
-                .disabled(model.postText.isEmpty)
-                .help(model.postText.isEmpty ? "This clip has no caption or links" : model.postText)
-                .task(id: copied) {
-                    guard copied else { return }
-                    try? await Task.sleep(for: .seconds(3))
-                    copied = false
-                }
-                markButton
             } else {
                 Image(systemName: "film").font(.title2).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
@@ -91,14 +80,6 @@ private struct ClipBar: View {
                         .foregroundStyle(.primary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .sheet(isPresented: $showsMarkSheet) {
-            MarkPostedSheet(site: model.selectedSite, url: $postURL) {
-                model.markPosted(on: model.selectedSite, url: postURL)
-                showsMarkSheet = false
-            } onCancel: {
-                showsMarkSheet = false
             }
         }
     }
@@ -117,6 +98,72 @@ private struct ClipBar: View {
         .fixedSize()
         .disabled(summaries.isEmpty)
         .help("Choose the clip to post")
+    }
+}
+
+/// The 3 steps to post the clip on the selected site (#168): paste the text, add the video,
+/// then mark the post. The next step has the accent color, and a done step has a checkmark.
+private struct PostSteps: View {
+    @Bindable var model: BrowserModel
+    @State private var showsMarkSheet = false
+    @State private var postURL = ""
+    @State private var copied = false
+
+    var body: some View {
+        let site = model.selectedSite
+        let current = model.currentStep(on: site)
+        HStack(alignment: .top, spacing: 10) {
+            StepCard(number: 1, title: "Paste the text",
+                     detail: model.postText.isEmpty
+                        ? "This clip has no caption or links. Write the post on \(site.name)."
+                        : "Start a new post on \(site.name). Then press ⌘V to paste the caption and the links.",
+                     isDone: model.isDone(.pasteText, on: site), isCurrent: current == .pasteText) {
+                Button {
+                    model.copyText()
+                    copied = true
+                } label: {
+                    Label(copied ? "Copied" : "Copy Text", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                .disabled(model.postText.isEmpty)
+                .help(model.postText.isEmpty ? "This clip has no caption or links" : model.postText)
+                .task(id: copied) {
+                    guard copied else { return }
+                    try? await Task.sleep(for: .seconds(3))
+                    copied = false
+                }
+            }
+            StepCard(number: 2, title: "Add the video",
+                     detail: model.isDone(.addVideo, on: site) && !model.isPosted(on: site)
+                        ? "\(site.name) has the clip. Check it in the post."
+                        : "\(site.mediaButtonHint) The app gives \(site.name) this clip. You do not choose a file.",
+                     isDone: model.isDone(.addVideo, on: site), isCurrent: current == .addVideo) {
+                if let url = model.videoURL {
+                    Label("Or Drag the Video", systemImage: "film")
+                        .font(.callout)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(Color.accentColor.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                        .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
+                        .help("Drag this into the post on the page to attach the video")
+                        .accessibilityLabel("Video of the clip. Drag it into the post.")
+                }
+            }
+            StepCard(number: 3, title: "Post, then mark it",
+                     detail: "Click Post on \(site.name). Then mark the clip as posted, so the Library shows it.",
+                     isDone: model.isDone(.markPosted, on: site), isCurrent: current == .markPosted) {
+                markButton
+            }
+        }
+        .sheet(isPresented: $showsMarkSheet) {
+            MarkPostedSheet(site: model.selectedSite, url: $postURL) {
+                model.markPosted(on: model.selectedSite, url: postURL)
+                showsMarkSheet = false
+            } onCancel: {
+                showsMarkSheet = false
+            }
+        }
     }
 
     @ViewBuilder private var markButton: some View {
@@ -143,6 +190,58 @@ private struct ClipBar: View {
             .buttonStyle(.borderedProminent)
             .help("Record that the clip is posted on \(site.name)")
         }
+    }
+}
+
+/// One of the post steps: a number (a checkmark when done), a title, what to do, and a control.
+private struct StepCard<Control: View>: View {
+    var number: Int
+    var title: String
+    var detail: String
+    var isDone: Bool
+    var isCurrent: Bool
+    @ViewBuilder var control: Control
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            ZStack {
+                Circle().fill(badgeColor)
+                if isDone {
+                    Image(systemName: "checkmark").font(.caption.weight(.bold))
+                } else {
+                    Text("\(number)").font(.callout.weight(.bold))
+                }
+            }
+            .foregroundStyle(.white)
+            .frame(width: 24, height: 24)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                // No vertical fixedSize: in the minimum size of the window, the text width is near
+                // zero, and a fixed height then makes the window content too tall.
+                Text(detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3, reservesSpace: true)
+                control
+                    .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(isCurrent ? AnyShapeStyle(Color.accentColor.opacity(0.08)) : AnyShapeStyle(.quaternary.opacity(0.35)),
+                    in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10)
+            .strokeBorder(isCurrent ? Color.accentColor.opacity(0.7) : Color.secondary.opacity(0.2),
+                          lineWidth: isCurrent ? 1.5 : 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Step \(number), \(title)\(isDone ? ", done" : "")")
+    }
+
+    private var badgeColor: Color {
+        if isDone { return .green }
+        return isCurrent ? .accentColor : .secondary.opacity(0.5)
     }
 }
 

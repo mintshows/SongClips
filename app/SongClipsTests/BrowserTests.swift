@@ -128,6 +128,40 @@ struct BrowserTests {
         #expect(BrowserModel.subtitle(for: nil) == "No clip chosen")
     }
 
+    /// #168: the post steps follow what you did for the chosen clip on the selected site.
+    @MainActor @Test func thePostStepsFollowTheWork() throws {
+        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: "Hi"))
+        let model = BrowserModel(database: db)
+        #expect(model.currentStep(on: .x) == nil, "No clip, no steps")
+        model.choose(summary)
+        #expect(model.currentStep(on: .x) == .pasteText)
+
+        let pasteboard = NSPasteboard(name: .init("BrowserTests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        model.copyText(to: pasteboard)
+        #expect(model.isDone(.pasteText, on: .x))
+        #expect(model.currentStep(on: .x) == .addVideo)
+
+        // The site asked for a file, and the tab gave it the video of the clip.
+        model.tab(for: .x).gaveFile = model.videoURL
+        #expect(model.isDone(.addVideo, on: .x))
+        #expect(!model.isDone(.addVideo, on: .threads), "Each site has its own tab")
+        #expect(model.currentStep(on: .x) == .markPosted)
+
+        model.markPosted(on: .x, url: "")
+        model.update(summaries: try db.clipSummaries())
+        #expect(model.isDone(.markPosted, on: .x))
+        #expect(model.currentStep(on: .x) == nil)
+    }
+
+    @Test func eachBrowserSiteSaysWhereToAddTheVideo() {
+        for site in SocialSite.allCases {
+            #expect(site.mediaButtonHint.hasPrefix("In the new") || site.mediaButtonHint.hasPrefix("Click"))
+            #expect(site.mediaButtonHint.hasSuffix("."))
+        }
+        #expect(SocialSite.facebook.mediaButtonHint == "In the new post, click Photo/Video.")
+    }
+
     @MainActor @Test func markPostedKeepsTheAddress() throws {
         let (db, summary) = try libraryWithClip()
         let model = BrowserModel(database: db)
