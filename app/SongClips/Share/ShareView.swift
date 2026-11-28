@@ -73,6 +73,8 @@ struct ShareView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .scrollBounceBehavior(.basedOnSize)
+                    // A fade above the footer while more sites follow below.
+                    .bottomScrollCue()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
