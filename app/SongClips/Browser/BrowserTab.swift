@@ -20,6 +20,9 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// The video that the tab gives to the site when the site asks for a file.
     var fileForUpload: URL?
+    /// The last file that the tab gave to the site. Step 2 of the post steps is done when it
+    /// is the video of the chosen clip (#168).
+    var gaveFile: URL?
 
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var popups: [NSWindow] = []
@@ -78,6 +81,7 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
         if let file = UploadChoice.file(for: fileForUpload, allowsDirectories: parameters.allowsDirectories) {
             notice = "\(site.name) asked for a file. The app gave it the clip: \(file.lastPathComponent)."
+            gaveFile = file
             completionHandler([file])
             return
         }

@@ -198,6 +198,11 @@ struct ContentView: View {
             if UserDefaults.standard.bool(forKey: "SCOpenClipWindow"), let id {
                 openWindow(id: AppInfo.clipWindowID, value: id)
             }
+            // Test hook: -SCOpenBrowser also chooses the newest clip, so the post steps show.
+            if UserDefaults.standard.string(forKey: "SCOpenBrowser") != nil, browser.clip == nil,
+               let first = library.summaries.first {
+                browser.choose(first)
+            }
             if let first = library.summaries.first { debugSnapshotDetail(first) }
         }
         #endif

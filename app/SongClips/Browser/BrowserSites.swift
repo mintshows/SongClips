@@ -19,6 +19,18 @@ extension SocialSite {
         }
     }
 
+    /// Where to click on the site to add a photo or a video to a new post (#168).
+    var mediaButtonHint: String {
+        switch self {
+        case .x: "In the new post, click the photo button under the text."
+        case .threads: "In the new thread, click the photo button under the text."
+        case .instagram: "Click Create (+) in the sidebar, then click Select From Computer."
+        case .facebook: "In the new post, click Photo/Video."
+        case .bluesky: "In the new post, click the image button under the text."
+        case .mastodon: "In the new post, click the paper clip button under the text."
+        }
+    }
+
     /// True when the address is the page of one post on this site, so Mark as Posted can keep it.
     /// - X: x.com/<name>/status/<id>
     /// - Threads: threads.com/@<name>/post/<id>

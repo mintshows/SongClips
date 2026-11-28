@@ -60,6 +60,35 @@ final class BrowserModel {
     }
 
     /// The value of the clip menu when no clip is chosen. It says what to do.
+    /// The 3 steps to post the chosen clip on a site (#168).
+    enum PostStep: Int, CaseIterable, Identifiable {
+        case pasteText = 1, addVideo, markPosted
+        var id: Int { rawValue }
+    }
+
+    /// The clip whose text was copied last with Copy Text. Step 1 is done for this clip.
+    private(set) var copiedClipId: Int64?
+
+    /// True when the step is done for the chosen clip on the site.
+    func isDone(_ step: PostStep, on site: SocialSite) -> Bool {
+        guard let clipId else { return false }
+        switch step {
+        case .pasteText:
+            return copiedClipId == clipId || postText.isEmpty
+        case .addVideo:
+            guard let videoURL else { return false }
+            return tabs[site]?.gaveFile == videoURL || isPosted(on: site)
+        case .markPosted:
+            return isPosted(on: site)
+        }
+    }
+
+    /// The first step that is not done. Nil when all steps are done or no clip is chosen.
+    func currentStep(on site: SocialSite) -> PostStep? {
+        guard clipId != nil else { return nil }
+        return PostStep.allCases.first { !isDone($0, on: site) }
+    }
+
     static let noClipTitle = "Choose a Clip…"
     /// The line under the clip menu when no clip is chosen: the steps in this window.
     static let noClipHint = "Choose a clip, then open a site to post it."
@@ -99,6 +128,7 @@ final class BrowserModel {
     func copyText(to pasteboard: NSPasteboard = .general) {
         pasteboard.clearContents()
         pasteboard.setString(postText, forType: .string)
+        copiedClipId = clipId
     }
 
     // MARK: Post status
