@@ -104,7 +104,7 @@ struct FindView: View {
     private var footer: some View {
         HStack(spacing: 12) {
             if let song = model.selectedSong, let source = model.selectedSource {
-                Text("**\(song.song)** by \(song.artist) · \(source.channel ?? "YouTube") \(formatTime(source.duration))")
+                Text("**\(song.song)** by \(song.artist) · \(source.channel ?? "YouTube") \(formatDuration(source.duration))")
                     .lineLimit(1)
                     .foregroundStyle(.secondary)
             } else {
@@ -184,7 +184,7 @@ private struct SongRow: View {
                 Text(song.details).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(formatTime(song.seconds))
+            Text(formatDuration(song.seconds))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
         }
@@ -261,7 +261,7 @@ struct SourceSummaryView: View {
                 LabeledContent("Uploader", value: source.channel ?? "YouTube")
                 if source.duration != nil {
                     LabeledContent("Length") {
-                        Text(formatTime(source.duration)).monospacedDigit()
+                        Text(formatDuration(source.duration)).monospacedDigit()
                     }
                 }
             }
@@ -311,7 +311,7 @@ extension FindView {
 
     /// "Channel · 3:45". A part that the source does not have is left out.
     nonisolated static func sourceDetails(_ source: SourceResult) -> String {
-        [source.channel, formatTime(source.duration)]
+        [source.channel, formatDuration(source.duration)]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: " · ")

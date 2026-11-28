@@ -120,3 +120,11 @@ func formatTime(_ seconds: Double?) -> String {
     let s = Int(seconds.rounded())
     return String(format: "%d:%02d", s / 60, s % 60)
 }
+
+/// The length of a recording, and the labels of the timeline ruler: 497.6 -> "8:17" (D4). It rounds
+/// down to whole seconds, so the end of the ruler and the length of the source always match.
+func formatDuration(_ seconds: Double?) -> String {
+    guard let seconds, seconds.isFinite, seconds >= 0 else { return "" }
+    let s = Int(seconds.rounded(.down))
+    return String(format: "%d:%02d", s / 60, s % 60)
+}
