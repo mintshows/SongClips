@@ -105,17 +105,12 @@ struct ContentView: View {
             isImporting: library.isImporting))
         .navigationTitle(AppInfo.name)
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                // The main action of the app (#172): a large button with a title, in the brand
-                // color (AccentColor).
-                Button(action: newClip) {
-                    Label(Self.newClipTitle, systemImage: "plus")
-                        .labelStyle(.titleAndIcon)
-                        .fontWeight(.semibold)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .help("Make a new clip (⌘N)")
+            // The main action of the app (#172). On macOS 26 the toolbar glass behind it is
+            // hidden, so the violet capsule is the only shape.
+            if #available(macOS 26, *) {
+                newClipToolbarItem.sharedBackgroundVisibility(.hidden)
+            } else {
+                newClipToolbarItem
             }
             if let renders, !renders.jobs.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
@@ -216,6 +211,21 @@ struct ContentView: View {
 
     nonisolated static let newClipTitle = "Create New Clip"
 
+    private var newClipToolbarItem: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            Button(action: newClip) {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .bold))
+                    Text(Self.newClipTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                }
+            }
+            .buttonStyle(NewClipButtonStyle())
+            .help("Make a new clip (⌘N)")
+        }
+    }
+
     /// Puts back the sidebar place and the search of the last run.
     private func restore() {
         if let item = SidebarItem(storageKey: storedSidebar) { selection = item }
@@ -280,6 +290,26 @@ struct ContentView: View {
         library.filter = .all
         library.searchText = ""
         library.reveal(id)
+    }
+}
+
+/// The Create New Clip button (#172): a 36-point violet capsule with exact padding (12 points
+/// before the icon, 14 after the text). The system prominent styles add their own padding in
+/// the toolbar, so the label touched the ends. The fill is `BrandFill`: white text on it has
+/// a contrast of 6.1:1 (light) and 5.5:1 (dark).
+struct NewClipButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .padding(.leading, 12)
+            .padding(.trailing, 14)
+            .frame(height: 36)
+            .background(Capsule().fill(Color("BrandFill")))
+            .overlay(Capsule().fill(.black.opacity(configuration.isPressed ? 0.15 : 0)))
+            .opacity(isEnabled ? 1 : 0.45)
+            .contentShape(Capsule())
     }
 }
 
