@@ -464,7 +464,7 @@ private struct EditorTimeline: View {
                              onDrag: { clip.drag(to: $0) }, onDragEnd: { clip.endDrag() },
                              onSetStart: { clip.setStart($0) })
                     .frame(height: 84)
-                    .help("Drag the clip window to move the clip. Click the waveform to start the clip there.")
+                    .help(WaveformView.helpText)
             }
             lane("Lyrics") {
                 LyricLaneView(lyrics: session.lyrics, lines: session.songLines, duration: clip.duration,

@@ -93,6 +93,14 @@ struct LyricLinesTests {
         #expect(LyricLaneView.neutralOpacity(.light) > LyricLaneView.neutralOpacity(.dark))
     }
 
+    @Test func theClipWindowHasGripsAndAHelpTag() {
+        #expect(WaveformView.gripSize.width > 18 && WaveformView.gripSize.height > 5, "Larger than in round 3")
+        #expect(WaveformView.showsGrips(windowWidth: 80))
+        #expect(!WaveformView.showsGrips(windowWidth: WaveformView.gripSize.width), "No grip on a very narrow window")
+        #expect(WaveformView.helpText.hasPrefix("Drag to move the clip."))
+        #expect(!WaveformView.helpText.contains("edge"), "The length comes from the picker, not from a drag")
+    }
+
     @Test func theLyricsButtonSaysAddWhenThereIsNoText() {
         #expect(LyricLinesView.editTitle(nil) == "Add Lyrics…")
         #expect(LyricLinesView.editTitle(SongLyrics(songId: 1, track: nil)) == "Add Lyrics…")

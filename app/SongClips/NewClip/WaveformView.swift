@@ -18,6 +18,15 @@ struct WaveformView: View {
     @State private var overWindow = false
     @Environment(\.colorScheme) private var colorScheme
 
+    /// The size of the grips on the top and bottom edges of the clip window.
+    nonisolated static let gripSize = CGSize(width: 28, height: 6)
+
+    /// The help tag. The length comes from the length picker, so a drag only moves the clip.
+    nonisolated static let helpText = "Drag to move the clip. Click the waveform to start the clip there."
+
+    /// True when the clip window is wide enough for the grips, with some space at each side.
+    nonisolated static func showsGrips(windowWidth: CGFloat) -> Bool { windowWidth >= gripSize.width + 12 }
+
     /// The opacity of the bars outside the clip. Light mode needs more, so the song stays visible.
     nonisolated static func neutralOpacity(_ scheme: ColorScheme) -> Double { scheme == .light ? 0.8 : 0.55 }
 
@@ -39,15 +48,19 @@ struct WaveformView: View {
                     .offset(x: x(start))
                     .allowsHitTesting(false)
 
-                // A grip at the top of the clip window shows that the window moves.
-                if x(length) >= 24 {
-                    Capsule()
-                        .fill(Color.accentColor)
-                        .frame(width: 18, height: 5)
-                        .overlay(Capsule().strokeBorder(.background, lineWidth: 1))
-                        .offset(x: x(start) + x(length) / 2 - 9, y: -2)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                // Grips on the top and bottom edges of the clip window show that the window moves.
+                if Self.showsGrips(windowWidth: x(length)) {
+                    let grip = Self.gripSize
+                    let gripX = x(start) + x(length) / 2 - grip.width / 2
+                    ForEach([-2, height - grip.height + 2], id: \.self) { y in
+                        Capsule()
+                            .fill(Color.accentColor)
+                            .frame(width: grip.width, height: grip.height)
+                            .overlay(Capsule().strokeBorder(.background, lineWidth: 1))
+                            .offset(x: gripX, y: y)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
 
                 if let playhead {
