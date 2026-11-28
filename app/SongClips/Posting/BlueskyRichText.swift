@@ -53,21 +53,12 @@ struct BlueskyText: Equatable, Sendable {
     ///
     /// This keeps the reply below the 300 characters of Bluesky, because the URLs do not show.
     static func linksReply(_ linksPost: String) -> BlueskyText {
-        var lines: [Line] = []
-        var links: [(label: String, url: String)] = []
-        for raw in linksPost.components(separatedBy: "\n") {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if let link = Self.link(in: line) {
-                if links.isEmpty { lines.append(.links) }
-                links.append(link)
-            } else {
-                lines.append(.text(line))
-            }
-        }
+        let summary = LinksSummary.make(from: linksPost)
+        let links = summary.links
 
         var text = ""
         var facets: [BlueskyFacet] = []
-        for (number, line) in lines.enumerated() {
+        for (number, line) in summary.lines.enumerated() {
             if number > 0 { text += "\n" }
             switch line {
             case .text(let value):
@@ -83,7 +74,7 @@ struct BlueskyText: Equatable, Sendable {
             case .links:
                 text += "Listen: "
                 for (position, link) in links.enumerated() {
-                    if position > 0 { text += " · " }
+                    if position > 0 { text += LinksSummary.separator }
                     let start = text.utf8.count
                     text += link.label
                     facets.append(BlueskyFacet(index: .init(byteStart: start, byteEnd: text.utf8.count),
@@ -94,23 +85,6 @@ struct BlueskyText: Equatable, Sendable {
         // Blank lines at the end do not show, so they go.
         while text.hasSuffix("\n") { text.removeLast() }
         return BlueskyText(text: text, facets: facets)
-    }
-
-    private enum Line {
-        case text(String)
-        case links
-    }
-
-    /// "Spotify: https://…" → ("Spotify", "https://…"). "https://song.link/…" → ("song.link", …).
-    private static func link(in line: String) -> (label: String, url: String)? {
-        if let match = line.wholeMatch(of: #/(?<label>[^:]+?):\s+(?<url>https?://\S+)/#) {
-            return (String(match.label), String(match.url))
-        }
-        if line.wholeMatch(of: #/https?://\S+/#) != nil, let url = URL(string: line), var host = url.host() {
-            if host.hasPrefix("www.") { host.removeFirst(4) }
-            return (host, line)
-        }
-        return nil
     }
 
     // The same patterns as songpost.py. A URL does not end with punctuation.

@@ -41,6 +41,8 @@ struct ShareView: View {
     @AppStorage(BlueskyLogin.handleKey) private var blueskyHandle = ""
     @AppStorage(MastodonLogin.accountKey) private var mastodonAccount = ""
     @State private var confirmsPost = false
+    /// The links box shows the exact links post, not the summary (#151).
+    @State private var showsFullLinksText = false
     /// Closes the screen. Nil shows no Done button.
     private let onDone: (() -> Void)?
 
@@ -163,13 +165,26 @@ struct ShareView: View {
                 .disabled(model.linksPost == nil)
             if let linksPost = model.linksPost {
                 if model.draft.addLinks {
-                    Text(linksPost)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                    Group {
+                        if showsFullLinksText {
+                            Text(linksPost)
+                                .textSelection(.enabled)
+                        } else {
+                            Text(Self.linksSummaryText(linksPost))
+                        }
+                    }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .tint(Color.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                    Button(showsFullLinksText ? "Hide Full Text" : "Show Full Text") {
+                        showsFullLinksText.toggle()
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                    .help(showsFullLinksText ? "Show the services only" : "Show the links post as it goes out")
                     Text(linksNote)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -180,6 +195,31 @@ struct ShareView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// The text lines of the links post, and the links as one line of service names. A click on a
+    /// name opens its link.
+    static func linksSummaryText(_ linksPost: String) -> AttributedString {
+        let summary = LinksSummary.make(from: linksPost)
+        var text = AttributedString()
+        for (number, line) in summary.lines.enumerated() {
+            if number > 0 { text += AttributedString("\n") }
+            switch line {
+            case .text(let value):
+                text += AttributedString(value)
+            case .links:
+                for (position, link) in summary.links.enumerated() {
+                    if position > 0 { text += AttributedString(LinksSummary.separator) }
+                    var name = AttributedString(link.label)
+                    if let url = URL(string: link.url) {
+                        name.link = url
+                        name.underlineStyle = .single
+                    }
+                    text += name
+                }
+            }
+        }
+        return text
     }
 
     private var linksNote: String {
