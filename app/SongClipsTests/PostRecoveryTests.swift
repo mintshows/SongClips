@@ -79,6 +79,21 @@ struct PostRecoveryTests {
         #expect(choose(.notFinished, on: .x, loggedIn: false).action.title == "Post Again…")
     }
 
+    @Test func theShareRowNamesALoginProblemBesideFailed() {
+        func short(_ status: SitePostStatus, on site: SocialSite = .mastodon, loggedIn: Bool = true) -> String? {
+            PostRecovery.shortReason(for: status, on: site, isLoggedIn: loggedIn)
+        }
+        #expect(short(.failed(Self.serverError), loggedIn: false) == "Not logged in")
+        #expect(short(.replyFailed(nil), on: .bluesky, loggedIn: false) == "Not logged in")
+        #expect(short(.failed(Self.expiredToken)) == "Login not accepted")
+        // The error of the site stays in the help, so the row stays short.
+        #expect(short(.failed(Self.serverError)) == nil)
+        // A browser site has no login, and a post that is online has no reason.
+        #expect(short(.failed("No"), on: .threads, loggedIn: false) == nil)
+        #expect(short(.posted(nil), loggedIn: false) == nil)
+        #expect(short(.notFinished, loggedIn: false) == nil)
+    }
+
     @Test func onlyLoginErrorsAreLoginErrors() {
         #expect(PostRecovery.isLoginError(Self.expiredToken, site: .mastodon))
         #expect(PostRecovery.isLoginError("bsky.social: Invalid identifier or password (HTTP 401)", site: .bluesky))

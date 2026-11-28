@@ -54,6 +54,7 @@ struct LibraryView: View {
             content
         }
         .navigationTitle(model.filter == .all ? "Library" : model.filter.title)
+        .navigationSubtitle(LibraryFilter.countText(model.count(for: model.filter)))
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search the library")
         .toolbar {
             ToolbarItem {
@@ -146,7 +147,7 @@ struct LibraryView: View {
             ContentUnavailableView {
                 Label("No clips yet", systemImage: "square.grid.2x2")
             } description: {
-                Text("The clips you make appear here.")
+                Text("Make a Clip finds a song and opens the editor.\nThe clips you make appear here.")
                     .foregroundStyle(.secondary)
             } actions: {
                 Button("Make a Clip", action: onNewClip)
@@ -553,7 +554,8 @@ private struct RenderingCard: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 2) {
-                Text(job.title).font(.headline).lineLimit(1)
+                // Two lines, with the space kept, as the clip tiles.
+                Text(job.title).font(.headline).lineLimit(2, reservesSpace: true)
                 Text(job.artist).foregroundStyle(.secondary).lineLimit(1)
                 HStack(spacing: 6) {
                     if job.errorMessage != nil {
@@ -600,7 +602,9 @@ private struct ClipCard: View {
                         .padding(-4)
                 }
             VStack(alignment: .leading, spacing: 2) {
-                Text(summary.song.title).font(.headline).lineLimit(1)
+                // Two lines for a long title. Each tile keeps the space of two lines, so the
+                // lines under the titles stay aligned in a row.
+                Text(summary.song.title).font(.headline).lineLimit(2, reservesSpace: true)
                 // The part of the song tells apart the clips of one song.
                 HStack(spacing: 6) {
                     Text(summary.song.artist).lineLimit(1)

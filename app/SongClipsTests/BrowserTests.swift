@@ -119,6 +119,13 @@ struct BrowserTests {
 
     @MainActor @Test func theClipMenuWithNoClipSaysWhatToDo() {
         #expect(BrowserModel.noClipTitle == "Choose a Clip…")
+        #expect(BrowserModel.noClipHint == "Choose a clip, then open a site to post it.")
+    }
+
+    @MainActor @Test func theSubtitleNamesTheChosenClip() throws {
+        let (_, summary) = try libraryWithClip()
+        #expect(BrowserModel.subtitle(for: summary) == "A – S")
+        #expect(BrowserModel.subtitle(for: nil) == "No clip chosen")
     }
 
     @MainActor @Test func markPostedKeepsTheAddress() throws {

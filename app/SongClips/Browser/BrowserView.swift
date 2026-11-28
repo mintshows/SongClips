@@ -10,13 +10,14 @@ struct BrowserView: View {
     var body: some View {
         let tab = model.tab(for: model.selectedSite)
         VStack(spacing: 0) {
+            // Two groups: the app controls (the clip and the site), then the browser controls.
             ClipBar(model: model, summaries: summaries)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-            Divider()
             SiteTabs(model: model)
                 .padding(.horizontal, 12)
-                .padding(.top, 8)
+                .padding(.bottom, 8)
+            Divider()
             AddressBar(tab: tab)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -25,8 +26,7 @@ struct BrowserView: View {
                 .overlay(alignment: .bottomTrailing) { NoticeView(tab: tab).padding(16) }
         }
         .navigationTitle("Post in Browser")
-        // The Library sets no subtitle, so the subtitle goes away with this screen.
-        .navigationSubtitle(model.clip.map(BrowserModel.menuTitle(of:)) ?? "")
+        .navigationSubtitle(BrowserModel.subtitle(for: model.clip))
         .onAppear {
             model.update(summaries: summaries)
             tab.loadHomeIfEmpty()
@@ -85,9 +85,10 @@ private struct ClipBar: View {
                 Image(systemName: "film").font(.title2).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     clipPicker
-                    Text("You can also open a site from the Share screen of a clip.")
+                    // What to do now, so it is primary.
+                    Text(BrowserModel.noClipHint)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

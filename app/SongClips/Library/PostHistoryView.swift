@@ -7,10 +7,12 @@ struct PostStatusLabel: View {
     /// True shows the title in the primary color, false in the secondary color. Only the symbol
     /// has the color of the state, so the text is easy to read in both modes.
     var primaryTitle = true
+    /// A short reason after the title of a failed post, for example "Not logged in".
+    var reason: String?
 
     var body: some View {
         Label {
-            Text(title).foregroundStyle(primaryTitle ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+            Text(reason.map { "\(title) · \($0)" } ?? title).foregroundStyle(primaryTitle ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
         } icon: {
             Image(systemName: symbol).foregroundStyle(color)
         }
@@ -180,10 +182,13 @@ private struct PostHistoryRow: View {
         }
     }
 
+    /// The date is metadata, so it is small and secondary. The reason of a post that needs
+    /// attention tells the user what to do, so it is primary, as easy to read as the status.
     private func detailText(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        let isReason = status?.needsAttention == true
+        return Text(text)
+            .font(isReason ? .callout : .caption)
+            .foregroundStyle(isReason ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
     }

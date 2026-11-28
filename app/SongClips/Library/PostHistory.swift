@@ -141,6 +141,21 @@ struct PostRecovery: Equatable, Sendable {
         }
     }
 
+    /// A short reason to show after "Failed" in a row, for a login problem. `isLoggedIn` is true
+    /// when the app has an account for the site. Nil for other failures: the error of the site
+    /// can be long, so it stays in the help of the status.
+    static func shortReason(for status: SitePostStatus, on site: SocialSite, isLoggedIn: Bool) -> String? {
+        switch status {
+        case .failed, .replyFailed:
+            guard site.supportsDirectPosting else { return nil }
+            if !isLoggedIn { return "Not logged in" }
+            if let error = status.error, isLoginError(error, site: site) { return "Login not accepted" }
+            return nil
+        case .posted, .marked, .notFinished:
+            return nil
+        }
+    }
+
     /// True when the error says that the login is missing or not valid now, for example an
     /// expired token. Other errors, such as a server or network error, are false.
     static func isLoginError(_ error: String, site: SocialSite) -> Bool {

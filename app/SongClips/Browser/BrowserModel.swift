@@ -61,10 +61,17 @@ final class BrowserModel {
 
     /// The value of the clip menu when no clip is chosen. It says what to do.
     static let noClipTitle = "Choose a Clip…"
+    /// The line under the clip menu when no clip is chosen: the steps in this window.
+    static let noClipHint = "Choose a clip, then open a site to post it."
 
     /// The name of a clip in the clip menu and in the window subtitle.
     static func menuTitle(of summary: ClipSummary) -> String {
         "\(summary.song.artist) – \(summary.song.title)"
+    }
+
+    /// The window subtitle: the chosen clip, or "No clip chosen".
+    static func subtitle(for clip: ClipSummary?) -> String {
+        clip.map(menuTitle(of:)) ?? "No clip chosen"
     }
 
     /// Opens a page of a site for a clip (from the Share screen).

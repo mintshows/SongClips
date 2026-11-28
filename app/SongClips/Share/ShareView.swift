@@ -191,7 +191,7 @@ struct ShareView: View {
                     if site != SocialSite.allCases.last { Divider() }
                 }
             }
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+            // No fill under the rows: on a fill, the border of an unchecked box is faint.
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
         }
     }
@@ -309,10 +309,12 @@ private struct SiteRow: View {
     }
 
     /// The line under the site name: the state of the post when there is one, else how the
-    /// site gets the clip. The text is secondary. Only the symbol has a color.
+    /// site gets the clip. Only the symbol has a color. A failed post shows its reason beside
+    /// "Failed" in the primary color, because the user acts on it. Other text is secondary.
     @ViewBuilder private var detail: some View {
         if let status = model.summary?.postStatus(on: site) {
-            PostStatusLabel(status: status, site: site, primaryTitle: false)
+            PostStatusLabel(status: status, site: site, primaryTitle: status.needsAttention,
+                            reason: PostRecovery.shortReason(for: status, on: site, isLoggedIn: model.postsDirectly(site)))
                 .font(.caption)
         } else if model.opened.contains(site) {
             Text("Opened in a browser").font(.caption).foregroundStyle(.secondary)
