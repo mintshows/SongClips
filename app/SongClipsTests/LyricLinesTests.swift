@@ -66,6 +66,16 @@ struct LyricLinesTests {
         #expect(LyricLaneView.emptyText(phase: .failed("No network"), lyrics: nil).reason == "No network")
     }
 
+    @Test func theEmptyLaneHasTheLyricsButtonWithEachReason() {
+        #expect(!LyricLaneView.showsLyricsButton(phase: .idle))
+        #expect(!LyricLaneView.showsLyricsButton(phase: .searching))
+        #expect(LyricLaneView.showsLyricsButton(phase: .done))
+        #expect(LyricLaneView.showsLyricsButton(phase: .failed("No network")))
+        // The button follows the reason, so each phase with the button has a reason.
+        #expect(LyricLaneView.emptyText(phase: .done, lyrics: nil).reason != nil)
+        #expect(LyricLaneView.emptyText(phase: .failed("No network"), lyrics: nil).reason != nil)
+    }
+
     @Test func theEmptyLaneIsTallerForItsTwoLines() {
         #expect(LyricLaneView.height(isEmpty: false) == 34)
         #expect(LyricLaneView.height(isEmpty: true) > 34)

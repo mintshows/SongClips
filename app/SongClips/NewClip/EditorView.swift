@@ -656,7 +656,7 @@ struct LyricLaneView: View {
         return origin + Double(distance / width) * duration
     }
 
-    /// The height of the lane. Without lines it has two lines of text: the result and the reason.
+    /// The height of the lane. Without lines it has two lines: the result, then the reason and the button.
     nonisolated static func height(isEmpty: Bool) -> CGFloat { isEmpty ? 48 : 34 }
 
     /// The opacity of the lines outside the clip. Light mode needs more, so the lines stay visible.
@@ -665,27 +665,30 @@ struct LyricLaneView: View {
     var body: some View {
         if lines.isEmpty {
             let text = Self.emptyText(phase: lyrics.phase, lyrics: lyrics.lyrics)
-            HStack(spacing: 12) {
-                // The result for the clip first, then the reason on its own line.
+            HStack(spacing: 0) {
+                // The result for the clip first, then the reason on its own line, with the
+                // button directly after the reason (D9).
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text.result)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    if let reason = text.reason {
-                        // The reason tells the user why, so it has the label color (D1).
-                        Text(reason)
-                            .font(.callout)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .help(reason)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        if let reason = text.reason {
+                            // The reason tells the user why, so it has the label color (D1).
+                            Text(reason)
+                                .font(.callout)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .help(reason)
+                        }
+                        if Self.showsLyricsButton(phase: lyrics.phase) {
+                            Button(LyricLinesView.editTitle(lyrics.lyrics), action: editLyrics)
+                                .buttonStyle(.bordered)
+                                .fixedSize()
+                        }
                     }
                 }
-                Spacer(minLength: 8)
-                if lyrics.phase != .searching && lyrics.phase != .idle {
-                    Button(LyricLinesView.editTitle(lyrics.lyrics), action: editLyrics)
-                        .buttonStyle(.bordered)
-                        .fixedSize()
-                }
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -693,6 +696,11 @@ struct LyricLaneView: View {
         } else {
             lane
         }
+    }
+
+    /// True when the empty lane has Add Lyrics… or Edit Lyrics…: not while the lookup goes on.
+    nonisolated static func showsLyricsButton(phase: LyricsModel.Phase) -> Bool {
+        phase != .searching && phase != .idle
     }
 
     /// The text of the lane when it has no lines: what the clip gets, and why.
