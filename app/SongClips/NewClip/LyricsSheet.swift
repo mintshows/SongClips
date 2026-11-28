@@ -60,7 +60,7 @@ struct LyricsSheet: View {
     /// The lyrics as LRC text, in both modes.
     private var currentText: String { mode == .lines ? rows.text : text }
     private var timedLines: Int { LRC.parse(currentText).filter { !$0.text.isEmpty }.count }
-    private var isChanged: Bool { !Self.isSame(currentText, model.lyrics?.editableText ?? "") }
+    private var isChanged: Bool { !Self.isUnchanged(currentText, saved: model.lyrics?.editableText ?? "") }
     private var isSearching: Bool { model.phase == .searching }
 
     /// Why Save is not available: a time that the app cannot read. Nil when all times are good.
@@ -80,6 +80,13 @@ struct LyricsSheet: View {
         text.trimmingCharacters(in: .whitespacesAndNewlines) == saved.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// True when `text` has no changes from the saved text: the same text, or the rows that the Lines
+    /// editor makes of it. The Lines editor puts the rows in time order when it loads them (issue #144),
+    /// and that alone is not a change, so Save stays off until the user changes something.
+    static func isUnchanged(_ text: String, saved: String) -> Bool {
+        isSame(text, saved) || isSame(text, LyricRows.timeOrdered(text: saved).text)
+    }
+
     /// Why Look Up Lyrics Again asks first: the lookup replaces text that the user wrote.
     enum LookUpWarning: Equatable {
         /// The text has changes that are not saved. They are lost.
@@ -97,7 +104,7 @@ struct LyricsSheet: View {
 
     /// The warning for Look Up Lyrics Again. Nil when the text has no edits, so the lookup runs at once.
     static func lookUpWarning(text: String, saved: SongLyrics?) -> LookUpWarning? {
-        if !isSame(text, saved?.editableText ?? "") { return .unsavedChanges }
+        if !isUnchanged(text, saved: saved?.editableText ?? "") { return .unsavedChanges }
         if saved?.isEdited == true { return .editedLyrics }
         return nil
     }
@@ -135,9 +142,21 @@ struct LyricsSheet: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Text(timedLines == 0 ? "No times" : "\(timedLines) timed lines")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    // What the marks at the start of the Time cells mean (issue #144). Only with marks.
+                    if mode == .lines && !clipRows.isEmpty {
+                        Label {
+                            Text("In this clip").foregroundStyle(.secondary)
+                        } icon: {
+                            ClipMark(isInClip: true)
+                        }
+                        .help("The lines with this mark play in the clip.")
+                    }
+                    Text(timedLines == 0 ? "No times" : "\(timedLines) timed lines")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize()
             }
             .font(.callout)
 
@@ -209,21 +228,19 @@ struct LyricsSheet: View {
             .accessibilityLabel("Lyrics text")
     }
 
-    /// A row for each line, with a Time field and a Lyric field. The rows keep the order you give
-    /// them. The clip plays the lines in time order, so the editor offers Sort by Time when they are not.
+    /// A row for each line, with a Time field and a Lyric field. The rows load in time order, then
+    /// keep the order you give them. The clip plays the lines in time order, so the editor offers
+    /// Sort by Time when they are not.
     private var linesEditor: some View {
-        let clipRows = clip.map { rows.lyrics.clipRows(start: $0.start, end: $0.end, offset: $0.offset, songEnd: $0.songEnd) } ?? []
+        let clipRows = clipRows
         return VStack(alignment: .leading, spacing: 0) {
             ScrollViewReader { proxy in
                 Table(rows.lyrics.rows, selection: $selection) {
                     TableColumn("Time") { row in
                         HStack(spacing: 4) {
                             // A mark at the leading edge for each line in the clip, as in the Lyrics tab.
-                            Capsule()
-                                .fill(clipRows.contains(row.id) ? Color.accentColor : .clear)
-                                .frame(width: 3, height: 14)
+                            ClipMark(isInClip: clipRows.contains(row.id))
                                 .help(clipRows.contains(row.id) ? "This line is in the clip." : "")
-                                .accessibilityHidden(true)
                             TextField("Time", text: field(row.id, \.time), prompt: Text("No time"))
                                 .monospacedDigit()
                                 .focused($rowField, equals: .time(row.id))
@@ -296,13 +313,21 @@ struct LyricsSheet: View {
         }
     }
 
+    /// The rows that play in the clip. Empty without a clip.
+    private var clipRows: Set<LyricRow.ID> {
+        clip.map { rows.lyrics.clipRows(start: $0.start, end: $0.end, offset: $0.offset, songEnd: $0.songEnd) } ?? []
+    }
+
     /// Scrolls the Lines editor to the first row in the clip, without a change to the selection.
     /// Nothing happens without a clip, or when no row is in the clip.
     private func scrollToClip(_ proxy: ScrollViewProxy) {
-        guard let clip, let first = rows.lyrics.firstClipRow(start: clip.start, end: clip.end,
-                                                             offset: clip.offset, songEnd: clip.songEnd) else { return }
+        // The row before the first clip row goes to the top, so the table header does not cover
+        // the first clip row (issue #144). A fixed row is the same for any table height, where an
+        // anchor such as y: 0.1 depends on the height.
+        guard let clip, let target = rows.lyrics.scrollTarget(start: clip.start, end: clip.end,
+                                                              offset: clip.offset, songEnd: clip.songEnd) else { return }
         // After the first layout, so the table has its rows.
-        DispatchQueue.main.async { proxy.scrollTo(first, anchor: .top) }
+        DispatchQueue.main.async { proxy.scrollTo(target, anchor: .top) }
     }
 
     /// A binding to a field of the row `id`.
@@ -364,6 +389,19 @@ struct LyricsSheet: View {
             if mode == .lines { rows.load(text: text) }
             selection = []
         }
+    }
+}
+
+/// The mark at the leading edge of a row in the clip, as in the Lyrics tab. The legend above the
+/// table shows the same mark. VoiceOver reads "In the clip" on the Lyric field instead.
+private struct ClipMark: View {
+    var isInClip: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(isInClip ? Color.accentColor : .clear)
+            .frame(width: 3, height: 14)
+            .accessibilityHidden(true)
     }
 }
 

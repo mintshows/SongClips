@@ -66,6 +66,15 @@ struct LyricRows: Equatable, Sendable {
         }
     }
 
+    /// The rows of an LRC text in time order, as the Lines editor loads them (issue #144). LRCLIB data
+    /// can have an empty end line before the time of the last line. A row without a time stays after
+    /// the timed row above it (`sortByTime`). Rows without changes keep their text lines.
+    static func timeOrdered(text: String) -> LyricRows {
+        var rows = LyricRows(text: text)
+        rows.sortByTime()
+        return rows
+    }
+
     /// The rows as LRC text: the tags first, then one line for each row.
     var text: String {
         (tags + rows.map(Self.line)).joined(separator: "\n")
@@ -113,6 +122,16 @@ struct LyricRows: Equatable, Sendable {
     func firstClipRow(start: Double, end: Double, offset: Double = 0, songEnd: Double? = nil) -> LyricRow.ID? {
         let ids = clipRows(start: start, end: end, offset: offset, songEnd: songEnd)
         return rows.first { ids.contains($0.id) }?.id
+    }
+
+    /// The row that the Lines editor scrolls to the top when it opens (issue #144): the row before
+    /// the first clip row. The table header covers part of the top row, so the first clip row shows
+    /// in full under it, with one earlier line as context. The first clip row itself when it is the
+    /// first row. Nil when no row plays in the clip.
+    func scrollTarget(start: Double, end: Double, offset: Double = 0, songEnd: Double? = nil) -> LyricRow.ID? {
+        guard let first = firstClipRow(start: start, end: end, offset: offset, songEnd: songEnd),
+              let index = rows.firstIndex(where: { $0.id == first }) else { return nil }
+        return rows[max(0, index - 1)].id
     }
 
     // MARK: Editing
@@ -217,10 +236,10 @@ final class LyricRowsEditor: UndoRegistering {
     var lyrics = LyricRows()
     @ObservationIgnored weak var undoManager: UndoManager?
 
-    /// Starts again with the rows of `text`. Earlier row changes can no longer be undone.
+    /// Starts again with the rows of `text`, in time order. Earlier row changes can no longer be undone.
     func load(text: String) {
         removeUndoActions()
-        lyrics = LyricRows(text: text)
+        lyrics = LyricRows.timeOrdered(text: text)
     }
 
     var text: String { lyrics.text }
