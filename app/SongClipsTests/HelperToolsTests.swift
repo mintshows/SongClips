@@ -157,6 +157,19 @@ struct HelperToolsTests {
         #expect(status(now, canUpdate: false) == "Updated outside the app", "The Homebrew yt-dlp")
     }
 
+    @Test func theSettingsRowsKeepTheToolNames() {
+        #expect(HelperTools.downloaderText(version: "2026.11.23") == "yt-dlp 2026.11.23")
+        #expect(HelperTools.downloaderText(version: nil) == "yt-dlp …", "While the version loads")
+        #expect(HelperTools.helperText(denoFound: true) == "deno")
+        #expect(HelperTools.helperText(denoFound: false) == "Not installed")
+        #expect(HelperTools.denoMissingText(canUpdate: false)
+                == "Without deno, some YouTube downloads can fail. Install it with: brew install deno", "The Homebrew build")
+        #expect(HelperTools.denoMissingText(canUpdate: true)
+                == "Without deno, some YouTube downloads can fail. Install the app again to get it back.", "The bundled tools")
+        #expect(HelperTools.toolsFooter(canUpdate: true).contains("uses deno for some"))
+        #expect(HelperTools.toolsFooter(canUpdate: false).contains("uses deno for some YouTube downloads"))
+    }
+
     @Test func theSongDownloadAsksForAACOnly() {
         let args = AudioCache.downloadArguments(url: "-x", into: URL(filePath: "/w"))
         #expect(args == ["-f", "bestaudio[ext=m4a]", "--no-playlist", "--newline", "--no-warnings",
