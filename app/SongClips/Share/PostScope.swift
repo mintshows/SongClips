@@ -45,7 +45,7 @@ struct PostScope: Equatable, Sendable {
     var title: String {
         let sites = sites
         switch sites.count {
-        case 0: return "Post to Sites"
+        case 0: return PostSongClipButton.title
         case 1: return direct.isEmpty ? "Open \(sites[0].name) in Browser" : "Post to \(sites[0].name)"
         default: return direct.isEmpty ? "Open \(sites.count) Sites in Browser" : "Post to \(sites.count) Sites"
         }

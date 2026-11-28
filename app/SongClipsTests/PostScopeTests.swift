@@ -17,7 +17,7 @@ struct PostScopeTests {
 
     @Test func noCheckedSite() {
         let scope = scope([])
-        #expect(scope.title == "Post to Sites")
+        #expect(scope.title == "Post Song Clip")
         #expect(scope.sites.isEmpty)
         #expect(!scope.canRun)
         #expect(scope.summary == "Check the sites to post to.")
@@ -25,7 +25,7 @@ struct PostScopeTests {
 
     @Test func allCheckedSitesArePosted() {
         let scope = scope([.bluesky, .x], posted: [.bluesky, .x], loggedIn: [.bluesky])
-        #expect(scope.title == "Post to Sites")
+        #expect(scope.title == "Post Song Clip")
         #expect(scope.done == [.bluesky, .x])
         #expect(!scope.canRun)
         #expect(scope.summary == "The clip is posted on all checked sites.")

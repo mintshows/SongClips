@@ -222,7 +222,7 @@ struct AppCommands: Commands {
             .keyboardShortcut(.quickLook)
             .disabled(library == nil)
         Divider()
-        Button("Post to Sites…") { library?.postToSites() }
+        Button("\(PostSongClipButton.title)…") { library?.postToSites() }
             .keyboardShortcut(.postToSites)
             .disabled(library?.single == nil)
         Button("Copy the Links Post") { library?.caption.map(copy) }

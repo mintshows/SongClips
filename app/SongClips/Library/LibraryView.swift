@@ -304,7 +304,7 @@ struct LibraryView: View {
         }
         .disabled(ClipSharing.videoURL(of: summary) == nil)
         Divider()
-        Button("Post to Sites…") { summary.clip.id.map { sheet = .share($0) } }
+        Button("\(PostSongClipButton.title)…") { summary.clip.id.map { sheet = .share($0) } }
         ClipShareMenuItems(summary: summary)
         Divider()
         Button("Save to Photos") { Task { await model.saveToPhotos(summary) } }
@@ -468,7 +468,7 @@ private struct MultipleClipsView: View {
                         Label(LibraryModel.deleteName(count: summaries.count), systemImage: "trash")
                     }
                 }
-                Text("Post to Sites and Make Again work on one clip at a time.")
+                Text("\(PostSongClipButton.title) and Make Again work on one clip at a time.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -824,6 +824,9 @@ struct ClipDetailView: View {
                     }
                 }
 
+                // The main action, directly under the clip (#161).
+                PostSongClipButton(action: onPostToSites)
+
                 // The posts come first: a failed post and its next step stay in view in a short pane.
                 section("Posts") {
                     PostHistoryList(summary: summary, library: library, onOpenShare: onPostToSites)
@@ -837,18 +840,8 @@ struct ClipDetailView: View {
                     row("Files", filesText)
                 }
 
-                if summary.clip.caption?.isEmpty == false || !summary.clipLinks.urls.isEmpty {
-                    section("Links post") {
-                        LinksPostEditor(summary: summary)
-                            .id(summary.clip.id)
-                    }
-                }
-
+                // The links post is edited in the Post Song Clip window (#161).
                 section("Share") {
-                    Button(action: onPostToSites) {
-                        Label("Post to Sites…", systemImage: "paperplane")
-                    }
-                    .help("Write the caption and post the clip to Bluesky, Mastodon, X and other sites")
                     ClipShareButtons(summary: summary)
                 }
 
