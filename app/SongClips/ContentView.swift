@@ -106,9 +106,15 @@ struct ContentView: View {
         .navigationTitle(AppInfo.name)
         .toolbar {
             ToolbarItem(placement: .navigation) {
+                // The main action of the app (#172): a large button with a title, in the brand
+                // color (AccentColor).
                 Button(action: newClip) {
-                    Label("New Clip", systemImage: "plus")
+                    Label(Self.newClipTitle, systemImage: "plus")
+                        .labelStyle(.titleAndIcon)
+                        .fontWeight(.semibold)
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
                 .help("Make a new clip (⌘N)")
             }
             if let renders, !renders.jobs.isEmpty {
@@ -207,6 +213,8 @@ struct ContentView: View {
         }
         #endif
     }
+
+    nonisolated static let newClipTitle = "Create New Clip"
 
     /// Puts back the sidebar place and the search of the last run.
     private func restore() {
