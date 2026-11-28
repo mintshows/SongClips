@@ -183,6 +183,8 @@ struct ContentView: View {
             DebugMenuDump.openMenuIfRequested()
             // Test hook: -SCOpenSettings YES opens the Settings window.
             if UserDefaults.standard.bool(forKey: "SCOpenSettings") { openSettings() }
+            // Test hook: -SCOpenAbout YES opens the About window.
+            if UserDefaults.standard.bool(forKey: "SCOpenAbout") { openWindow(id: AppInfo.aboutWindowID) }
         }
         .onChange(of: renders?.jobs.count) {
             // Test hook: -SCLibraryAfterMake YES opens the Library when a clip starts to render.
