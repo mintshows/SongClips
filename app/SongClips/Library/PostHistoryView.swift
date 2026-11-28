@@ -180,10 +180,13 @@ private struct PostHistoryRow: View {
         }
     }
 
+    /// The date is metadata, so it is small and secondary. The reason of a post that needs
+    /// attention tells the user what to do, so it is primary, as easy to read as the status.
     private func detailText(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        let isReason = status?.needsAttention == true
+        return Text(text)
+            .font(isReason ? .callout : .caption)
+            .foregroundStyle(isReason ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
     }

@@ -85,9 +85,10 @@ private struct ClipBar: View {
                 Image(systemName: "film").font(.title2).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     clipPicker
+                    // What to do now, so it is primary.
                     Text("You can also open a site from the Share screen of a clip.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
