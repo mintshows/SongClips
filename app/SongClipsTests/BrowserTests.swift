@@ -119,6 +119,7 @@ struct BrowserTests {
 
     @MainActor @Test func theClipMenuWithNoClipSaysWhatToDo() {
         #expect(BrowserModel.noClipTitle == "Choose a Clip…")
+        #expect(BrowserModel.noClipHint == "Choose a clip, then open a site to post it.")
     }
 
     @MainActor @Test func theSubtitleNamesTheChosenClip() throws {

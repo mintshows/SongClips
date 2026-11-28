@@ -61,6 +61,8 @@ final class BrowserModel {
 
     /// The value of the clip menu when no clip is chosen. It says what to do.
     static let noClipTitle = "Choose a Clip…"
+    /// The line under the clip menu when no clip is chosen: the steps in this window.
+    static let noClipHint = "Choose a clip, then open a site to post it."
 
     /// The name of a clip in the clip menu and in the window subtitle.
     static func menuTitle(of summary: ClipSummary) -> String {
