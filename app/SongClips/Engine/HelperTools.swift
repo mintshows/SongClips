@@ -147,6 +147,31 @@ struct HelperTools: Sendable {
         }
     }
 
+    // MARK: Texts in Settings
+
+    /// The Download Tools rows keep the tool names: "yt-dlp 2026.11.23", or "yt-dlp …" while
+    /// the version loads.
+    static func downloaderText(version: String?) -> String {
+        "yt-dlp \(version ?? "…")"
+    }
+
+    static func helperText(denoFound: Bool) -> String {
+        denoFound ? "deno" : "Not installed"
+    }
+
+    /// The line under the YouTube helper row when there is no deno. A build with bundled tools
+    /// (`canUpdate`) lost its copy; a build without them looks in the Homebrew folders.
+    static func denoMissingText(canUpdate: Bool) -> String {
+        "Without deno, some YouTube downloads can fail. "
+            + (canUpdate ? "Install the app again to get it back." : "Install it with: brew install deno")
+    }
+
+    static func toolsFooter(canUpdate: Bool) -> String {
+        canUpdate
+            ? "yt-dlp finds and downloads the YouTube audio, and uses deno for some videos. YouTube changes often, so the app updates yt-dlp once a day."
+            : "This build uses the yt-dlp of Homebrew, which uses deno for some YouTube downloads. Update it with: brew upgrade yt-dlp"
+    }
+
     // MARK: Versions
 
     /// "yt-dlp 2026.11.23\ndeno 2.9.8" -> "2026.11.23" for "yt-dlp".

@@ -72,13 +72,20 @@ struct HelperToolsSection: View {
     /// The last update check, from the check at launch or Check for Updates.
     @State private var lastCheck = UserDefaults.standard.object(forKey: HelperTools.lastCheckKey) as? Date
     private let tools = HelperTools.app
+    private var denoFound: Bool { tools.deno() != nil }
 
     var body: some View {
         Section {
-            LabeledContent("yt-dlp", value: version ?? "…")
+            LabeledContent("YouTube downloader", value: HelperTools.downloaderText(version: version))
             LabeledContent("Status", value: isUpdating ? "Checking…" : HelperTools.updateStatus(lastCheck: lastCheck, now: .now,
                                                                                                 canUpdate: tools.canUpdate))
-            LabeledContent("JavaScript runtime", value: tools.deno() == nil ? "None" : "deno")
+            LabeledContent {
+                Text(HelperTools.helperText(denoFound: denoFound))
+            } label: {
+                Text("YouTube helper")
+                // A second text in the label shows under the row, in the secondary style.
+                if !denoFound { Text(HelperTools.denoMissingText(canUpdate: tools.canUpdate)) }
+            }
             HStack {
                 // The app cannot know of a newer version without a check, so the button says "Check".
                 Button("Check for Updates", action: update)
@@ -90,15 +97,13 @@ struct HelperToolsSection: View {
             Text("Download Tools")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text(tools.canUpdate
-                     ? "yt-dlp finds and downloads the YouTube audio. YouTube changes often, so the app updates yt-dlp once a day."
-                     : "This build uses the yt-dlp of Homebrew. Update it with: brew upgrade yt-dlp")
+                Text(HelperTools.toolsFooter(canUpdate: tools.canUpdate))
                 if let message { Text(message) }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
         }
-        .task { version = (try? await tools.ytDLPVersion()) ?? "Not found" }
+        .task { version = (try? await tools.ytDLPVersion()) ?? "not found" }
     }
 
     private func update() {
