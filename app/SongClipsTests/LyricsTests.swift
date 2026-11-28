@@ -204,3 +204,20 @@ struct LookUpWarningTests {
         #expect(LyricsSheet.lookUpWarning(text: "Other text", saved: edited) == .unsavedChanges)
     }
 }
+
+/// The help lines above the editor of the Lyrics sheet (round 4, D8).
+@Suite("Lyrics sheet help")
+struct LyricsSheetHelpTests {
+    @Test func linesModeSaysHowToEdit() {
+        let lines = LyricsSheet.Mode.lines.helpLines
+        #expect(lines.contains("Double-click a time or a line to edit it."))
+        #expect(lines.first?.contains("1:42.50") == true)
+    }
+
+    @Test func textModeGivesTheTimeFormat() {
+        let lines = LyricsSheet.Mode.text.helpLines
+        #expect(lines.count == 1)
+        #expect(lines.first?.contains("[01:42.50]") == true)
+        #expect(!lines.contains { $0.contains("Double-click") })
+    }
+}
