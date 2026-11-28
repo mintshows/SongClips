@@ -124,6 +124,16 @@ struct LyricRows: Equatable, Sendable {
         return rows.first { ids.contains($0.id) }?.id
     }
 
+    /// The row that the Lines editor scrolls to the top when it opens (issue #144): the row before
+    /// the first clip row. The table header covers part of the top row, so the first clip row shows
+    /// in full under it, with one earlier line as context. The first clip row itself when it is the
+    /// first row. Nil when no row plays in the clip.
+    func scrollTarget(start: Double, end: Double, offset: Double = 0, songEnd: Double? = nil) -> LyricRow.ID? {
+        guard let first = firstClipRow(start: start, end: end, offset: offset, songEnd: songEnd),
+              let index = rows.firstIndex(where: { $0.id == first }) else { return nil }
+        return rows[max(0, index - 1)].id
+    }
+
     // MARK: Editing
 
     /// Adds an empty row after the row `id`, or at the end. Returns the new row.

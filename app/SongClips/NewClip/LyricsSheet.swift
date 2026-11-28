@@ -307,10 +307,13 @@ struct LyricsSheet: View {
     /// Scrolls the Lines editor to the first row in the clip, without a change to the selection.
     /// Nothing happens without a clip, or when no row is in the clip.
     private func scrollToClip(_ proxy: ScrollViewProxy) {
-        guard let clip, let first = rows.lyrics.firstClipRow(start: clip.start, end: clip.end,
-                                                             offset: clip.offset, songEnd: clip.songEnd) else { return }
+        // The row before the first clip row goes to the top, so the table header does not cover
+        // the first clip row (issue #144). A fixed row is the same for any table height, where an
+        // anchor such as y: 0.1 depends on the height.
+        guard let clip, let target = rows.lyrics.scrollTarget(start: clip.start, end: clip.end,
+                                                              offset: clip.offset, songEnd: clip.songEnd) else { return }
         // After the first layout, so the table has its rows.
-        DispatchQueue.main.async { proxy.scrollTo(first, anchor: .top) }
+        DispatchQueue.main.async { proxy.scrollTo(target, anchor: .top) }
     }
 
     /// A binding to a field of the row `id`.

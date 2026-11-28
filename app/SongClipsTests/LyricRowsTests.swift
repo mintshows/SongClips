@@ -252,6 +252,15 @@ struct LyricRowsClipTests {
         #expect(rows.firstClipRow(start: 270, end: 300) == rows.rows[0].id, "The first in the order of the rows")
     }
 
+    @Test func theSheetOpensWithOneLineAboveTheFirstClipRow() {
+        // The row before "Continues into the clip" goes to the top, under the table header.
+        #expect(song.scrollTarget(start: 270, end: 300) == song.rows[1].id)
+        // The first row has no row before it.
+        #expect(song.scrollTarget(start: 230, end: 240) == song.rows[0].id)
+        #expect(song.scrollTarget(start: 600, end: 630) == nil)
+        #expect(song.scrollTarget(start: 0, end: 0) == nil)
+    }
+
     @Test func noClipOrNoRowInTheClipGivesNothing() {
         #expect(song.clipRows(start: 300, end: 300).isEmpty)
         #expect(song.firstClipRow(start: 0, end: 0) == nil)
