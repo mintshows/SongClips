@@ -209,9 +209,8 @@ struct LookUpWarningTests {
 @Suite("Lyrics sheet help")
 struct LyricsSheetHelpTests {
     @Test func linesModeSaysHowToEdit() {
-        let lines = LyricsSheet.Mode.lines.helpLines
-        #expect(lines.contains("Double-click a time or a line to edit it."))
-        #expect(lines.first?.contains("1:42.50") == true)
+        // One short line (round 5, D1).
+        #expect(LyricsSheet.Mode.lines.helpLines == ["Double-click a time or a line to edit it. Times look like 1:42.50."])
     }
 
     @Test func textModeGivesTheTimeFormat() {

@@ -7,6 +7,18 @@ struct LyricsSheet: View {
     var song: Song
     /// The length of the song, when the song record has none.
     var seconds: Double?
+    /// The clip of the editor. The Lines editor marks the rows in the clip and opens at the first
+    /// of them. Nil: no marks, and the rows open at the top.
+    var clip: ClipRange? = nil
+
+    /// The clip in the song, in seconds, with the lyrics timing of its source.
+    struct ClipRange: Equatable {
+        var start: Double
+        var end: Double
+        /// The seconds to add to the lyric times for the source, as in the Lyrics tab.
+        var offset: Double = 0
+        var songEnd: Double?
+    }
 
     /// How the sheet edits the lyrics. Both modes edit the same lyrics.
     enum Mode: Hashable {
@@ -22,8 +34,7 @@ struct LyricsSheet: View {
         var helpLines: [String] {
             switch self {
             case .lines:
-                ["Give a line its time to sync it, for example 1:42.50. Lines with times give synced lyrics.",
-                 "Double-click a time or a line to edit it."]
+                ["Double-click a time or a line to edit it. Times look like 1:42.50."]
             case .text:
                 ["A line can start with its time, for example [01:42.50]. Lines with times give synced lyrics."]
             }
@@ -201,37 +212,50 @@ struct LyricsSheet: View {
     /// A row for each line, with a Time field and a Lyric field. The rows keep the order you give
     /// them. The clip plays the lines in time order, so the editor offers Sort by Time when they are not.
     private var linesEditor: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Table(rows.lyrics.rows, selection: $selection) {
-                TableColumn("Time") { row in
-                    HStack(spacing: 4) {
-                        TextField("Time", text: field(row.id, \.time), prompt: Text("No time"))
-                            .monospacedDigit()
-                            .focused($rowField, equals: .time(row.id))
-                            .accessibilityLabel("Time")
-                        if row.hasUnreadableTime {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
-                                .help("The app cannot read this time. Write minutes and seconds, for example 1:42.50.")
-                                .accessibilityLabel("The app cannot read this time")
+        let clipRows = clip.map { rows.lyrics.clipRows(start: $0.start, end: $0.end, offset: $0.offset, songEnd: $0.songEnd) } ?? []
+        return VStack(alignment: .leading, spacing: 0) {
+            ScrollViewReader { proxy in
+                Table(rows.lyrics.rows, selection: $selection) {
+                    TableColumn("Time") { row in
+                        HStack(spacing: 4) {
+                            // A mark at the leading edge for each line in the clip, as in the Lyrics tab.
+                            Capsule()
+                                .fill(clipRows.contains(row.id) ? Color.accentColor : .clear)
+                                .frame(width: 3, height: 14)
+                                .help(clipRows.contains(row.id) ? "This line is in the clip." : "")
+                                .accessibilityHidden(true)
+                            TextField("Time", text: field(row.id, \.time), prompt: Text("No time"))
+                                .monospacedDigit()
+                                .focused($rowField, equals: .time(row.id))
+                                .accessibilityLabel("Time")
+                            if row.hasUnreadableTime {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                                    .help("The app cannot read this time. Write minutes and seconds, for example 1:42.50.")
+                                    .accessibilityLabel("The app cannot read this time")
+                            }
                         }
                     }
+                    .width(min: 80, ideal: 96, max: 120)
+                    TableColumn("Lyric") { row in
+                        TextField("Lyric", text: field(row.id, \.text), prompt: Text("Empty line"))
+                            .focused($rowField, equals: .lyric(row.id))
+                            .accessibilityLabel("Lyric")
+                            .accessibilityValue(clipRows.contains(row.id) ? "In the clip" : "")
+                    }
                 }
-                .width(min: 80, ideal: 96, max: 120)
-                TableColumn("Lyric") { row in
-                    TextField("Lyric", text: field(row.id, \.text), prompt: Text("Empty line"))
-                        .focused($rowField, equals: .lyric(row.id))
-                        .accessibilityLabel("Lyric")
+                .tableStyle(.bordered(alternatesRowBackgrounds: true))
+                .textFieldStyle(.plain)
+                .contextMenu(forSelectionType: LyricRow.ID.self) { ids in
+                    Button("Add Line After") { addRow(after: lastRow(in: ids)) }
+                    Button(ids.count > 1 ? "Delete Lines" : "Delete Line", role: .destructive) { deleteRows(ids) }
+                        .disabled(ids.isEmpty)
                 }
+                .onDeleteCommand { deleteRows(selection) }
+                .onAppear { scrollToClip(proxy) }
+                // The clip comes when the audio is ready, which can be after the sheet opens.
+                .onChange(of: clip) { _, _ in scrollToClip(proxy) }
             }
-            .tableStyle(.bordered(alternatesRowBackgrounds: true))
-            .textFieldStyle(.plain)
-            .contextMenu(forSelectionType: LyricRow.ID.self) { ids in
-                Button("Add Line After") { addRow(after: lastRow(in: ids)) }
-                Button(ids.count > 1 ? "Delete Lines" : "Delete Line", role: .destructive) { deleteRows(ids) }
-                    .disabled(ids.isEmpty)
-            }
-            .onDeleteCommand { deleteRows(selection) }
 
             // The standard button bar at the bottom edge of the table: small square buttons with a
             // divider after each. Add Line adds after the selected line, or at the end.
@@ -270,6 +294,15 @@ struct LyricsSheet: View {
             .background(.background)
             .overlay { ButtonBarBorder().stroke(.separator, lineWidth: 1) }
         }
+    }
+
+    /// Scrolls the Lines editor to the first row in the clip, without a change to the selection.
+    /// Nothing happens without a clip, or when no row is in the clip.
+    private func scrollToClip(_ proxy: ScrollViewProxy) {
+        guard let clip, let first = rows.lyrics.firstClipRow(start: clip.start, end: clip.end,
+                                                             offset: clip.offset, songEnd: clip.songEnd) else { return }
+        // After the first layout, so the table has its rows.
+        DispatchQueue.main.async { proxy.scrollTo(first, anchor: .top) }
     }
 
     /// A binding to a field of the row `id`.
