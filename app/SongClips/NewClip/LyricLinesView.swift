@@ -207,10 +207,12 @@ struct LyricLinesView: View {
                     .fill(inside ? Color.accentColor : .clear)
                     .frame(width: 3, height: 14)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                // The system secondary label color at full strength, also on the tint of a row
+                // in the clip: no hierarchical or vibrant style that can make it lighter (D1).
                 Text(formatTenths(line.start))
                     .font(.callout)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                     .frame(width: 52, alignment: .trailing)
                 Text(line.text)
                     .fontWeight(playing ? .bold : .regular)

@@ -374,12 +374,14 @@ private struct EditorClipView: View {
                 ProgressView(value: progress)
                     .progressViewStyle(.linear)
                 VStack(alignment: .leading, spacing: 4) {
-                    // What waits for the download (S08).
-                    Text("Clip timing and Make Clip work when the download is done.")
-                    Text("This happens once per song. The app keeps the audio for later clips. You can choose the look now.")
+                    // What works now and what waits for the download (S08): the user acts on it,
+                    // so it has the label color. The note about the audio is secondary.
+                    Text("You can choose the look now. Clip timing and Make Clip work when the download is done.")
+                        .foregroundStyle(.primary)
+                    Text("This happens once per song. The app keeps the audio for later clips.")
+                        .foregroundStyle(.secondary)
                 }
                 .font(.callout)
-                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             case .stopped:
                 HStack(alignment: .firstTextBaseline) {
@@ -389,9 +391,10 @@ private struct EditorClipView: View {
                     Button("Download Again") { Task { await clip.retry() } }
                         .buttonStyle(.borderedProminent)
                 }
+                // The reason for Download Again, so it has the label color.
                 Text("The editor needs the song audio for the waveform and the clip.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
             case .loading(let message):
                 Text(message).font(.headline)
                 ProgressView()
@@ -664,9 +667,10 @@ struct LyricLaneView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if let reason = text.reason {
+                        // The reason tells the user why, so it has the label color (D1).
                         Text(reason)
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary)
                             .lineLimit(1)
                             .help(reason)
                     }

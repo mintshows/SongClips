@@ -478,7 +478,8 @@ private struct FormatRow: View {
                     .frame(width: side, height: side)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(format.label)
-                    Text(format.hint).font(.caption).foregroundStyle(.secondary)
+                    // The hint helps the user to choose, so it has the label color (D1).
+                    Text(format.hint).font(.subheadline).foregroundStyle(.primary)
                 }
                 Spacer()
                 if selected {
@@ -487,7 +488,7 @@ private struct FormatRow: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            // A light fill and an accent border, so the secondary hint keeps its contrast.
+            // A light fill and an accent border, so the hint keeps its contrast.
             .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.accentColor.opacity(0.07) : Color.clear))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.accentColor.opacity(0.6) : Color.clear))
             .contentShape(Rectangle())

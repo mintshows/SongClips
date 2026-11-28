@@ -249,8 +249,9 @@ struct SourceSummaryView: View {
                 }
             }
             Divider()
+            // The next step for the user, so it has the label color (D1).
             Text(FindView.nextStep(hasClip: hasClip))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
