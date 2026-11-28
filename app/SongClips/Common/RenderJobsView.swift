@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension EnvironmentValues {
@@ -81,15 +82,18 @@ struct RenderJobList: View {
     var onShow: (Int64) -> Void
     /// The height of the rows, for the height of the list.
     @State private var listHeight: CGFloat = 0
+    /// The job whose Show in Library button has the focus.
+    @FocusState private var focusedShow: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Render Jobs").font(.headline)
                 Spacer()
-                // The plain action. Show in Library in a done row is the stronger one.
+                // The small action. Show in Library in a done row is the stronger one.
                 Button("Clear Finished") { queue.clearFinished() }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .disabled(!queue.jobs.contains { !$0.isActive })
                     .help("Remove the finished clips from this list")
             }
@@ -104,7 +108,7 @@ struct RenderJobList: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(queue.jobs.reversed()) { job in
-                            RenderJobRow(job: job, queue: queue, onShow: onShow)
+                            RenderJobRow(job: job, queue: queue, focusedShow: $focusedShow, onShow: onShow)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
                             Divider()
@@ -128,6 +132,49 @@ struct RenderJobList: View {
         .frame(width: 360)
         // A solid background, so bright artwork behind the popover does not show through.
         .background(.background)
+        // The first focus goes to Show in Library of the newest done clip. With no done clip,
+        // no button gets the focus, so Cancel does not have a focus ring when the list opens.
+        // Tab still goes to Clear Finished and Cancel.
+        .defaultFocus($focusedShow, queue.newestDoneJob?.id)
+        .background(InitialFocus(target: queue.newestDoneJob?.id, focusedShow: $focusedShow))
+    }
+}
+
+/// Sets the first focus when the popover opens. The popover window gives the focus to its
+/// first key view (Clear Finished) when it becomes key, after `defaultFocus` had its turn.
+/// This view runs after that: it moves the focus to the target, or, without a target, takes the
+/// focus from the button, so the window itself is the first responder.
+private struct InitialFocus: NSViewRepresentable {
+    var target: UUID?
+    var focusedShow: FocusState<UUID?>.Binding
+
+    func makeNSView(context: Context) -> WindowWatcher {
+        let view = WindowWatcher()
+        view.onWindow = { window in
+            if let target {
+                focusedShow.wrappedValue = target
+            } else {
+                window.makeFirstResponder(nil)
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ view: WindowWatcher, context: Context) {}
+
+    final class WindowWatcher: NSView {
+        var onWindow: ((NSWindow) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            // After the window became key and chose its first responder.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(50))
+                guard let self, let window = self.window, let onWindow = self.onWindow else { return }
+                onWindow(window)
+            }
+        }
     }
 }
 
@@ -135,6 +182,7 @@ struct RenderJobList: View {
 struct RenderJobRow: View {
     var job: RenderJob
     var queue: RenderQueue
+    var focusedShow: FocusState<UUID?>.Binding
     var onShow: (Int64) -> Void
 
     var body: some View {
@@ -188,9 +236,10 @@ struct RenderJobRow: View {
                 .help("Cancel Render")
                 .accessibilityLabel("Cancel Render")
         case .done(let id):
+            // Regular size: the stronger action than the small Clear Finished.
             Button("Show in Library") { onShow(id) }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
+                .focused(focusedShow, equals: job.id)
                 .help("Show the clip in the Library")
         case .failed, .cancelled:
             Button("Try Again") { queue.tryAgain(job) }

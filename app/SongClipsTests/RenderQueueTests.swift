@@ -49,6 +49,34 @@ struct RenderQueueTests {
         try? await Task.sleep(for: .milliseconds(20))
     }
 
+    @Test func newestDoneJobGetsTheFirstFocus() async throws {
+        let engine = FakeRenderEngine()
+        let queue = RenderQueue(runner: engine.run, showProgress: { _ in }, finished: { _ in })
+        #expect(queue.newestDoneJob == nil)
+
+        let first = queue.start(draft: draft("One"), style: ClipStyle(), lyrics: [], artworkURL: nil)
+        let second = queue.start(draft: draft("Two"), style: ClipStyle(), lyrics: [], artworkURL: nil)
+        await settle()
+        #expect(queue.newestDoneJob == nil, "A running job has no Show in Library button")
+
+        engine.finish(first, with: summary(id: 41))
+        await settle()
+        #expect(queue.newestDoneJob === first, "The done job, while the next one runs")
+
+        engine.finish(second, with: summary(id: 42))
+        await settle()
+        #expect(queue.newestDoneJob === second, "The newest done job, at the top of the list")
+
+        let third = queue.start(draft: draft("Three"), style: ClipStyle(), lyrics: [], artworkURL: nil)
+        await settle()
+        engine.fail(third, "No audio")
+        await settle()
+        #expect(queue.newestDoneJob === second, "A failed job has no Show in Library button")
+
+        queue.clearFinished()
+        #expect(queue.newestDoneJob == nil)
+    }
+
     @Test func jobsRunOneAfterTheOther() async throws {
         let engine = FakeRenderEngine()
         var progress: [Double?] = []

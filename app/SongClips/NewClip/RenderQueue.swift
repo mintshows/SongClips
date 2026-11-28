@@ -152,6 +152,10 @@ final class RenderQueue {
 
     var activeJobs: [RenderJob] { jobs.filter(\.isActive) }
 
+    /// The newest job that is done. Its Show in Library button gets the focus when the job
+    /// list opens. Nil when no job is done: then no button gets the focus.
+    var newestDoneJob: RenderJob? { jobs.last { $0.clipId != nil } }
+
     /// The mean progress of the active jobs. Nil when no job waits or runs.
     var overallProgress: Double? {
         let active = activeJobs
