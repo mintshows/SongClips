@@ -17,6 +17,8 @@ The first build downloads about 220 MB. Without network, a Debug build uses the 
 
 When the app opens, it copies the bundled yt-dlp to Application Support if the copy there is older. yt-dlp then updates itself there once a day.
 
+Debug builds use an ad hoc signature, so they need no Apple account. [RELEASING.md](RELEASING.md) says how to make a release signed with Developer ID and notarized, with `tools/release.sh`.
+
 ## Scripts
 
 | Script | What it does |
