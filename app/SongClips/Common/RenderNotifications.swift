@@ -20,7 +20,8 @@ enum RenderNotifications {
     /// Asks for the permission one time, when the first clip starts.
     static func requestPermission() {
         guard !isTesting else { return }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        // The handler runs on a background queue, so it is @Sendable (not on the main actor).
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { @Sendable _, _ in }
     }
 
     static func send(_ job: RenderJob) {

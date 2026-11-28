@@ -96,13 +96,8 @@ enum MastodonLogin {
     func authenticate(url: URL, callbackScheme: String) async throws -> URL {
         defer { session = nil }
         return try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(url: url, callback: .customScheme(callbackScheme)) { url, error in
-                if let url {
-                    continuation.resume(returning: url)
-                } else {
-                    continuation.resume(throwing: error ?? CancellationError())
-                }
-            }
+            let session = ASWebAuthenticationSession(url: url, callback: .customScheme(callbackScheme),
+                                                     completionHandler: Self.completion(resuming: continuation))
             session.presentationContextProvider = self
             session.prefersEphemeralWebBrowserSession = false
             self.session = session
@@ -112,8 +107,27 @@ enum MastodonLogin {
         }
     }
 
+    /// The completion handler of the session. The session calls it on a background queue
+    /// (an XPC reply), not on the main thread. A closure that is made in this main-actor class
+    /// is isolated to the main actor, and Swift 6 stops the app when it runs on another queue.
+    /// This handler is `@Sendable` and nonisolated, so it can run on any queue.
+    nonisolated static func completion(
+        resuming continuation: CheckedContinuation<URL, any Error>
+    ) -> @Sendable (URL?, (any Error)?) -> Void {
+        { url, error in
+            if let url {
+                continuation.resume(returning: url)
+            } else {
+                continuation.resume(throwing: error ?? CancellationError())
+            }
+        }
+    }
+
     nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        MainActor.assumeIsolated { NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible } ?? NSWindow() }
+        // The session asks on the main thread. If it asks on another thread, the window is
+        // found on the main thread, so the app does not stop.
+        let anchor = { MainActor.assumeIsolated { NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible } ?? NSWindow() } }
+        return Thread.isMainThread ? anchor() : DispatchQueue.main.sync(execute: anchor)
     }
 
     /// True when the person closed the login page.
