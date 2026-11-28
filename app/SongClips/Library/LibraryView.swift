@@ -774,6 +774,7 @@ struct ClipDetailView: View {
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { paneHeight = $0 }
+            .bottomScrollCue()
         } else {
             details
         }
