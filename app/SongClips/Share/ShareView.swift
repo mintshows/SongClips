@@ -99,7 +99,7 @@ struct ShareView: View {
                 }
             }
         }
-        .navigationTitle("Post to Sites")
+        .navigationTitle(PostSongClipButton.title)
         .task { await model.observe() }
         .task(id: model.draft) {
             // Save after a short pause in typing.
@@ -114,17 +114,20 @@ struct ShareView: View {
 
     // MARK: Caption
 
+    static let captionTitle = "Post Your Song Clip"
+    static let captionPlaceholder = "Create the post to share your song clip"
+
     private var caption: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Caption").font(.headline)
+            Text(Self.captionTitle).font(.headline)
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $model.draft.caption)
                     .font(.body)
                     .scrollContentBackground(.hidden)
                     .padding(6)
-                    .accessibilityLabel("Caption")
+                    .accessibilityLabel(Self.captionTitle)
                 if model.draft.caption.isEmpty {
-                    Text("Say something about the song")
+                    Text(Self.captionPlaceholder)
                         .foregroundStyle(Color(nsColor: .placeholderTextColor))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
@@ -160,16 +163,13 @@ struct ShareView: View {
     private var links: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Add the streaming links after the caption", isOn: $model.draft.addLinks)
-                .disabled(model.linksPost == nil)
-            if let linksPost = model.linksPost {
+                .disabled(!hasLinks)
+            if let summary = model.summary, hasLinks {
                 if model.draft.addLinks {
-                    Text(linksPost)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                    // The links post is edited here, so all the text of the posts is in one window
+                    // (#161). A checkbox adds or removes the line of a service.
+                    LinksPostEditor(summary: summary)
+                        .id(summary.clip.id)
                     Text(linksNote)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -182,11 +182,16 @@ struct ShareView: View {
         }
     }
 
+    /// True when the clip has a links post or found links, so the links editor has something to show.
+    private var hasLinks: Bool {
+        model.linksPost != nil || model.summary?.clipLinks.urls.isEmpty == false
+    }
+
     private var linksNote: String {
         let direct = SocialSite.allCases.filter(model.postsDirectly)
-        guard !direct.isEmpty else { return "To change the links, edit the links post in the Library." }
+        guard !direct.isEmpty else { return "The links go after the caption." }
         let names = ListFormatter.localizedString(byJoining: direct.map(\.name))
-        return "\(names) \(direct.count == 1 ? "gets" : "get") the links in a reply, with the cover. To change the links, edit the links post in the Library."
+        return "\(names) \(direct.count == 1 ? "gets" : "get") the links in a reply, with the cover."
     }
 
     // MARK: Sites

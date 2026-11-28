@@ -7,14 +7,14 @@ extension ClipSummary {
     }
 }
 
-/// The links post with a checkbox for each service. A checkbox adds or removes the line of its
-/// service; the text stays editable. Changes are saved to the library and the links text file.
+/// The links post with a checkbox for each service, in the Post Song Clip window (#161). A checkbox
+/// adds or removes the line of its service; the text stays editable. Changes are saved to the
+/// library and the links text file. The footer of the window copies the whole post.
 struct LinksPostEditor: View {
     var summary: ClipSummary
 
     @Environment(\.appDatabase) private var database
     @State private var text: String
-    @State private var copied = false
     @State private var saveError: String?
     @State private var isFinding = false
     @State private var findMessage: String?
@@ -54,12 +54,6 @@ struct LinksPostEditor: View {
                 .accessibilityLabel("Links post")
             HStack {
                 Button {
-                    copy(text)
-                    copied = true
-                } label: {
-                    Label(copied ? "Copied" : "Copy the links post", systemImage: copied ? "checkmark" : "doc.on.doc")
-                }
-                Button {
                     Task { await findLinks() }
                 } label: {
                     Label(isFinding ? "Finding Links…" : "Find Links Again", systemImage: "arrow.clockwise")
@@ -74,11 +68,6 @@ struct LinksPostEditor: View {
             if let findMessage {
                 Text(findMessage).font(.caption).foregroundStyle(.secondary)
             }
-        }
-        .task(id: copied) {
-            guard copied else { return }
-            try? await Task.sleep(for: .seconds(2))
-            copied = false
         }
         .task(id: text) {
             // Save after a short pause in typing.
