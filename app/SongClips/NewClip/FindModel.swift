@@ -14,6 +14,8 @@ final class FindModel {
     var errorMessage: String?
     /// True after the first search, so the screen can show "No results".
     var hasSearched = false
+    /// The text of the last search, trimmed. Nil before the first search.
+    private(set) var searchedQuery: String?
 
     private var searchTask: Task<Void, Never>?
     private var sourcesToken = UUID()
@@ -25,6 +27,7 @@ final class FindModel {
     func submit() {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        searchedQuery = text
         searchTask?.cancel()
         searchTask = Task {
             if text.lowercased().hasPrefix("http") {

@@ -71,4 +71,22 @@ struct EngineDecodingTests {
         #expect(formatTime(59.6) == "1:00")
         #expect(formatTime(nil) == "")
     }
+
+    /// The end of the timeline ruler and the length of the source use one rule (D4).
+    @Test func formatsDurationsRoundedDown() {
+        #expect(formatDuration(497.6) == "8:17", "Not 8:18: the ruler ends at 8:17")
+        #expect(formatDuration(497.0) == "8:17")
+        #expect(formatDuration(59.99) == "0:59")
+        #expect(formatDuration(0) == "0:00")
+        #expect(formatDuration(nil) == "")
+        #expect(formatDuration(.nan) == "")
+    }
+
+    @Test func theSourceLengthIsTheLoadedAudioLength() {
+        #expect(EditorView.sourceLength(audio: 497.6, listed: 498) == 497.6,
+                "The loaded audio is the length that the ruler shows")
+        #expect(EditorView.sourceLength(audio: 0, listed: 498) == 498, "Before the audio loads")
+        #expect(EditorView.sourceLength(audio: 0, listed: nil) == nil)
+        #expect(formatDuration(EditorView.sourceLength(audio: 497.6, listed: 498)) == formatDuration(497.6))
+    }
 }

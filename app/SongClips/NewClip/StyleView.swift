@@ -477,9 +477,9 @@ private struct FormatRow: View {
                            height: format.aspectRatio >= 1 ? side / format.aspectRatio : side)
                     .frame(width: side, height: side)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(format.label)
-                    // The hint helps the user to choose, so it has the label color (D1).
-                    Text(format.hint).font(.subheadline).foregroundStyle(.primary)
+                    Text(format.label).foregroundStyle(.primary)
+                    // The hint is secondary, so it does not compete with the format name (R2).
+                    Text(format.hint).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if selected {

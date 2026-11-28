@@ -105,7 +105,8 @@ struct EditorView: View {
                     .id(ObjectIdentifier(session))
             }
             if showsResults || session == nil {
-                FindView(model: find, onNext: choose, onCancel: session == nil ? nil : { showsResults = false })
+                FindView(model: find, onNext: choose, onCancel: session == nil ? nil : { showsResults = false },
+                         inspectorShowsUseButton: showsInspector)
                     .background(.background)
             }
         }
@@ -176,7 +177,7 @@ struct EditorView: View {
         switch FindView.inspectorStep(hasSong: find.selectedSong != nil, hasSource: find.selectedSource != nil) {
         case .useSource:
             if let song = find.selectedSong, let source = find.selectedSource {
-                SourceSummaryView(song: song, source: source, hasClip: session != nil)
+                SourceSummaryView(model: find, song: song, source: source, hasClip: session != nil, onNext: choose)
             }
         case .chooseSource:
             // A song is selected in the results: the next step is its audio source.
@@ -215,6 +216,12 @@ struct EditorView: View {
             }
             .help(showsInspector ? "Hide the inspector" : "Show the inspector")
         }
+    }
+
+    /// The length of the source next to the timeline: the length of the audio when it is loaded,
+    /// so it is the same as the end of the ruler (D4). Before that, the length that YouTube gives.
+    nonisolated static func sourceLength(audio: Double, listed: Double?) -> Double? {
+        audio > 0 ? audio : listed
     }
 
     /// The artist of the clip in the window. Before a song is chosen, the step of the search.
@@ -586,7 +593,7 @@ private struct EditorTimeline: View {
                     Text(source.title)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text("· \(source.channel ?? "YouTube") · \(formatTime(source.durationSeconds))")
+                    Text("· \(source.channel ?? "YouTube") · \(formatDuration(EditorView.sourceLength(audio: clip.duration, listed: source.durationSeconds)))")
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .fixedSize()
@@ -613,7 +620,7 @@ private struct EditorTimeline: View {
     private var timeAxis: some View {
         HStack {
             ForEach(0..<5, id: \.self) { i in
-                Text(formatTime(clip.duration * Double(i) / 4))
+                Text(formatDuration(clip.duration * Double(i) / 4))
                 if i < 4 { Spacer() }
             }
         }
