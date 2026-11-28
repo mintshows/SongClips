@@ -37,7 +37,7 @@ struct MastodonAPI: Sendable {
 
     func registerApp(server: String) async throws -> MastodonClient {
         struct Body: Encodable {
-            var client_name = "SongClips"
+            var client_name = "Song Clips"
             var redirect_uris = MastodonAPI.redirectURI
             var scopes = MastodonAPI.scopes
         }

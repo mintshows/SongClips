@@ -18,14 +18,38 @@ enum PhotosSettings {
         defaults.object(forKey: enabledKey) == nil ? true : defaults.bool(forKey: enabledKey)
     }
 
-    /// The album name from the settings, or the app name when the setting is empty.
-    static var albumName: String {
-        normalizedAlbumName(UserDefaults.standard.string(forKey: albumNameKey))
+    /// The default album name before the app was called Song Clips (issue #153).
+    static let oldDefaultAlbumName = "SongClips"
+
+    /// The album name from the settings, or the default album when the setting is empty.
+    static var albumName: String { albumName(in: .standard) }
+
+    static func albumName(in defaults: UserDefaults) -> String {
+        normalizedAlbumName(defaults.string(forKey: albumNameKey),
+                            savedAlbumName: defaults.string(forKey: albumIDNameKey))
     }
 
-    static func normalizedAlbumName(_ name: String?) -> String {
+    /// The album when the setting is empty.
+    static var defaultAlbumName: String {
+        defaultAlbumName(savedAlbumName: UserDefaults.standard.string(forKey: albumIDNameKey))
+    }
+
+    /// The app name, but when the app already made its album with the old default name,
+    /// that album. So the rename does not make a second album.
+    static func defaultAlbumName(savedAlbumName: String?, appName: String = AppInfo.name) -> String {
+        savedAlbumName == oldDefaultAlbumName ? oldDefaultAlbumName : appName
+    }
+
+    /// `savedAlbumName` is the name of the album the app made (`albumIDNameKey`).
+    static func normalizedAlbumName(_ name: String?, savedAlbumName: String? = nil) -> String {
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? AppInfo.name : trimmed
+        return trimmed.isEmpty ? defaultAlbumName(savedAlbumName: savedAlbumName) : trimmed
+    }
+
+    /// The album titles to look for when the app has no saved album for the name. For the
+    /// default name this includes the old default name, so an album from before the rename is used.
+    static func albumTitles(for name: String, appName: String = AppInfo.name) -> [String] {
+        name == appName && name != oldDefaultAlbumName ? [name, oldDefaultAlbumName] : [name]
     }
 }
 
@@ -88,6 +112,7 @@ enum PhotosSaver {
     }
 
     /// The saved album for this name, else an album with this title, else a new album.
+    /// Existing clips may be in an album with the old default name: see `PhotosSettings.albumTitles`.
     private static func album(named name: String) async throws -> PHAssetCollection {
         let defaults = UserDefaults.standard
         if defaults.string(forKey: PhotosSettings.albumIDNameKey) == name,
@@ -95,9 +120,11 @@ enum PhotosSaver {
            let saved = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject {
             return saved
         }
-        let options = PHFetchOptions()
-        options.predicate = NSPredicate(format: "title == %@", name)
-        var album = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: options).firstObject
+        var album = PhotosSettings.albumTitles(for: name).lazy.compactMap { title in
+            let options = PHFetchOptions()
+            options.predicate = NSPredicate(format: "title == %@", title)
+            return PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: options).firstObject
+        }.first
         if album == nil {
             nonisolated(unsafe) var newID: String?
             try await PHPhotoLibrary.shared().performChanges {

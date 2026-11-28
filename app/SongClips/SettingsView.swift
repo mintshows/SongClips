@@ -14,7 +14,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     Toggle("Add new clips to Photos", isOn: $photosEnabled)
-                    TextField("Album", text: $albumName, prompt: Text(AppInfo.name))
+                    TextField("Album", text: $albumName, prompt: Text(PhotosSettings.defaultAlbumName))
                         .disabled(!photosEnabled)
                     LabeledContent("Photos access", value: accessText)
                 } header: {

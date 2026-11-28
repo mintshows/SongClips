@@ -21,7 +21,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		5C0000000000000000000010 /* SongClips.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SongClips.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5C0000000000000000000010 /* Song Clips.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Song Clips.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5C0000000000000000000110 /* SongClipsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SongClipsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -69,7 +69,7 @@
 		5C0000000000000000000041 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				5C0000000000000000000010 /* SongClips.app */,
+				5C0000000000000000000010 /* Song Clips.app */,
 				5C0000000000000000000110 /* SongClipsTests.xctest */,
 			);
 			name = Products;
@@ -99,7 +99,7 @@
 				5C0000000000000000000002 /* GRDB */,
 			);
 			productName = SongClips;
-			productReference = 5C0000000000000000000010 /* SongClips.app */;
+			productReference = 5C0000000000000000000010 /* Song Clips.app */;
 			productType = "com.apple.product-type.application";
 		};
 		5C0000000000000000000150 /* SongClipsTests */ = {
@@ -279,17 +279,19 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SongClips-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = SongClips;
+				INFOPLIST_KEY_CFBundleDisplayName = "Song Clips";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "SongClips saves your clips to Photos.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "SongClips adds your clips to its own album in Photos.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Mint Shows";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Song Clips saves your clips to Photos.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Song Clips adds your clips to its own album in Photos.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mintshows.SongClips;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = SongClips;
+				PRODUCT_NAME = "Song Clips";
 				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
@@ -306,17 +308,19 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SongClips-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = SongClips;
+				INFOPLIST_KEY_CFBundleDisplayName = "Song Clips";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "SongClips saves your clips to Photos.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "SongClips adds your clips to its own album in Photos.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Mint Shows";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Song Clips saves your clips to Photos.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Song Clips adds your clips to its own album in Photos.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mintshows.SongClips;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = SongClips;
+				PRODUCT_NAME = "Song Clips";
 				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
@@ -329,11 +333,11 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mintshows.SongClipsTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SongClips.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SongClips";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Song Clips.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Song Clips";
 			};
 			name = Debug;
 		};
@@ -345,11 +349,11 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mintshows.SongClipsTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SongClips.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SongClips";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Song Clips.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Song Clips";
 			};
 			name = Release;
 		};

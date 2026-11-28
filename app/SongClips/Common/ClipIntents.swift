@@ -59,7 +59,7 @@ extension ClipFormat: AppEnum {
 /// The library for the intents.
 enum ClipIntentSupport {
     struct NoLibrary: LocalizedError {
-        var errorDescription: String? { "The library of SongClips cannot open." }
+        var errorDescription: String? { "The library of Song Clips cannot open." }
     }
 
     struct NoClip: LocalizedError {
@@ -84,7 +84,7 @@ enum ClipIntentSupport {
 /// "Make a clip": opens New Clip with a search for the song.
 struct NewClipIntent: AppIntent {
     static let title: LocalizedStringResource = "Make a Song Clip"
-    static let description = IntentDescription("Opens SongClips with a search for the song, or with a YouTube or Apple Music link.")
+    static let description = IntentDescription("Opens Song Clips with a search for the song, or with a YouTube or Apple Music link.")
     static let openAppWhenRun = true
 
     @Parameter(title: "Song or Link", requestValueDialog: "Which song?")
@@ -106,7 +106,7 @@ struct NewClipIntent: AppIntent {
 /// "Open the newest clip", or a clip that you choose.
 struct OpenClipIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Song Clip"
-    static let description = IntentDescription("Shows a clip in the SongClips library. With no clip, the newest clip.")
+    static let description = IntentDescription("Shows a clip in the Song Clips library. With no clip, the newest clip.")
     static let openAppWhenRun = true
 
     @Parameter(title: "Clip")
