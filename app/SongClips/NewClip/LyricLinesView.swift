@@ -184,9 +184,20 @@ struct LyricLinesView: View {
 
     private static let listSpace = "lyricLines"
 
+    /// "In this clip · from 4:30.0": the label over the lines in the clip, with the clip start, so
+    /// a line that starts earlier is clearly still in the clip (D6).
+    nonisolated static func clipHeaderTitle(start: Double) -> String {
+        "In this clip · from \(formatTenths(start))"
+    }
+
+    /// The note of a line that starts before the clip and still shows at the clip start. Nil for other lines.
+    nonisolated static func continuesNote(_ line: TimedLyric, start: Double, end: Double) -> String? {
+        line.start < start && line.overlaps(start, end) ? "Continues into the clip" : nil
+    }
+
     /// The label over the lines in the clip.
     private var clipHeader: some View {
-        Text("In this clip")
+        Text(Self.clipHeaderTitle(start: start))
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.leading, 12)
@@ -198,6 +209,7 @@ struct LyricLinesView: View {
     private func row(_ line: TimedLyric) -> some View {
         let inside = line.overlaps(start, end)
         let playing = playhead.map { $0 >= line.start && $0 < line.end } ?? false
+        let note = Self.continuesNote(line, start: start, end: end)
         return Button {
             onSelect(line)
         } label: {
@@ -207,14 +219,23 @@ struct LyricLinesView: View {
                     .fill(inside ? Color.accentColor : .clear)
                     .frame(width: 3, height: 14)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                // The system secondary label color at full strength, also on the tint of a row
+                // in the clip: no hierarchical or vibrant style that can make it lighter (D1).
                 Text(formatTenths(line.start))
                     .font(.callout)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                     .frame(width: 52, alignment: .trailing)
-                Text(line.text)
-                    .fontWeight(playing ? .bold : .regular)
-                    .foregroundStyle(inside ? .primary : .secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(line.text)
+                        .fontWeight(playing ? .bold : .regular)
+                        .foregroundStyle(inside ? .primary : .secondary)
+                    if let note {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    }
+                }
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 4)
@@ -227,7 +248,7 @@ struct LyricLinesView: View {
         .padding(.horizontal, 4)
         .help("Starts the clip at this line")
         .accessibilityLabel("\(formatTenths(line.start)), \(line.text)")
-        .accessibilityValue(inside ? "In the clip" : "")
+        .accessibilityValue(note ?? (inside ? "In the clip" : ""))
         .accessibilityHint("Starts the clip at this line")
     }
 }

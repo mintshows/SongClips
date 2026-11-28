@@ -36,6 +36,17 @@ struct LyricLinesTests {
         #expect(!line.overlaps(0, 10))
     }
 
+    @Test func aLineFromBeforeTheClipSaysThatItContinues() {
+        // The clip is 270 to 300 s (4:30.0). The line at 4:24.7 still shows at 4:30.0.
+        let before = TimedLyric(id: 0, start: 264.7, end: 271, text: "Yeah I")
+        #expect(LyricLinesView.continuesNote(before, start: 270, end: 300) == "Continues into the clip")
+        let atStart = TimedLyric(id: 1, start: 270, end: 274, text: "On time")
+        #expect(LyricLinesView.continuesNote(atStart, start: 270, end: 300) == nil)
+        let ended = TimedLyric(id: 2, start: 260, end: 270, text: "Gone")
+        #expect(LyricLinesView.continuesNote(ended, start: 270, end: 300) == nil, "It ends at the clip start")
+        #expect(LyricLinesView.clipHeaderTitle(start: 270) == "In this clip · from 4:30.0")
+    }
+
     @Test func theTimingLabelSaysTheDirection() {
         #expect(LyricLinesView.offsetLabel(0) == "On time")
         #expect(LyricLinesView.offsetLabel(1) == "1.0 s later")
@@ -53,6 +64,16 @@ struct LyricLinesTests {
         #expect(plain.result == "This clip renders without lyrics.")
         #expect(plain.reason == "These lyrics have no times.")
         #expect(LyricLaneView.emptyText(phase: .failed("No network"), lyrics: nil).reason == "No network")
+    }
+
+    @Test func theEmptyLaneHasTheLyricsButtonWithEachReason() {
+        #expect(!LyricLaneView.showsLyricsButton(phase: .idle))
+        #expect(!LyricLaneView.showsLyricsButton(phase: .searching))
+        #expect(LyricLaneView.showsLyricsButton(phase: .done))
+        #expect(LyricLaneView.showsLyricsButton(phase: .failed("No network")))
+        // The button follows the reason, so each phase with the button has a reason.
+        #expect(LyricLaneView.emptyText(phase: .done, lyrics: nil).reason != nil)
+        #expect(LyricLaneView.emptyText(phase: .failed("No network"), lyrics: nil).reason != nil)
     }
 
     @Test func theEmptyLaneIsTallerForItsTwoLines() {
@@ -80,6 +101,14 @@ struct LyricLinesTests {
         #expect(WaveformView.neutralOpacity(.light) > WaveformView.neutralOpacity(.dark))
         #expect(LyricLaneView.neutralOpacity(.dark) == 0.25, "Dark mode stays as it was")
         #expect(LyricLaneView.neutralOpacity(.light) > LyricLaneView.neutralOpacity(.dark))
+    }
+
+    @Test func theClipWindowHasGripsAndAHelpTag() {
+        #expect(WaveformView.gripSize.width > 18 && WaveformView.gripSize.height > 5, "Larger than in round 3")
+        #expect(WaveformView.showsGrips(windowWidth: 80))
+        #expect(!WaveformView.showsGrips(windowWidth: WaveformView.gripSize.width), "No grip on a very narrow window")
+        #expect(WaveformView.helpText.hasPrefix("Drag to move the clip."))
+        #expect(!WaveformView.helpText.contains("edge"), "The length comes from the picker, not from a drag")
     }
 
     @Test func theLyricsButtonSaysAddWhenThereIsNoText() {

@@ -111,7 +111,7 @@ struct EditorView: View {
         }
         .frame(minWidth: 900, minHeight: 600)
         .navigationTitle(session?.clip.target.title ?? "New Clip")
-        .navigationSubtitle(session?.clip.target.artist ?? "")
+        .navigationSubtitle(EditorView.subtitle(artist: session?.clip.target.artist))
         .searchable(text: $find.query, isPresented: $searchFocused, placement: .toolbar,
                     prompt: "Song, artist or YouTube link")
         .onSubmit(of: .search) {
@@ -215,6 +215,11 @@ struct EditorView: View {
             }
             .help(showsInspector ? "Hide the inspector" : "Show the inspector")
         }
+    }
+
+    /// The artist of the clip in the window. Before a song is chosen, the step of the search.
+    nonisolated static func subtitle(artist: String?) -> String {
+        artist ?? "Choose a song and an audio source"
     }
 
     /// Why Make Clip is not available now, for its help tag. Nil when it is available.
@@ -374,12 +379,14 @@ private struct EditorClipView: View {
                 ProgressView(value: progress)
                     .progressViewStyle(.linear)
                 VStack(alignment: .leading, spacing: 4) {
-                    // What waits for the download (S08).
-                    Text("Clip timing and Make Clip work when the download is done.")
-                    Text("This happens once per song. The app keeps the audio for later clips. You can choose the look now.")
+                    // What works now and what waits for the download (S08): the user acts on it,
+                    // so it has the label color. The note about the audio is secondary.
+                    Text("You can choose the look now. Clip timing and Make Clip work when the download is done.")
+                        .foregroundStyle(.primary)
+                    Text("This happens once per song. The app keeps the audio for later clips.")
+                        .foregroundStyle(.secondary)
                 }
                 .font(.callout)
-                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             case .stopped:
                 HStack(alignment: .firstTextBaseline) {
@@ -389,9 +396,10 @@ private struct EditorClipView: View {
                     Button("Download Again") { Task { await clip.retry() } }
                         .buttonStyle(.borderedProminent)
                 }
+                // The reason for Download Again, so it has the label color.
                 Text("The editor needs the song audio for the waveform and the clip.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
             case .loading(let message):
                 Text(message).font(.headline)
                 ProgressView()
@@ -456,7 +464,7 @@ private struct EditorTimeline: View {
                              onDrag: { clip.drag(to: $0) }, onDragEnd: { clip.endDrag() },
                              onSetStart: { clip.setStart($0) })
                     .frame(height: 84)
-                    .help("Drag the clip window to move the clip. Click the waveform to start the clip there.")
+                    .help(WaveformView.helpText)
             }
             lane("Lyrics") {
                 LyricLaneView(lyrics: session.lyrics, lines: session.songLines, duration: clip.duration,
@@ -648,7 +656,7 @@ struct LyricLaneView: View {
         return origin + Double(distance / width) * duration
     }
 
-    /// The height of the lane. Without lines it has two lines of text: the result and the reason.
+    /// The height of the lane. Without lines it has two lines: the result, then the reason and the button.
     nonisolated static func height(isEmpty: Bool) -> CGFloat { isEmpty ? 48 : 34 }
 
     /// The opacity of the lines outside the clip. Light mode needs more, so the lines stay visible.
@@ -657,26 +665,30 @@ struct LyricLaneView: View {
     var body: some View {
         if lines.isEmpty {
             let text = Self.emptyText(phase: lyrics.phase, lyrics: lyrics.lyrics)
-            HStack(spacing: 12) {
-                // The result for the clip first, then the reason on its own line.
+            HStack(spacing: 0) {
+                // The result for the clip first, then the reason on its own line, with the
+                // button directly after the reason (D9).
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text.result)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    if let reason = text.reason {
-                        Text(reason)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .help(reason)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        if let reason = text.reason {
+                            // The reason tells the user why, so it has the label color (D1).
+                            Text(reason)
+                                .font(.callout)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .help(reason)
+                        }
+                        if Self.showsLyricsButton(phase: lyrics.phase) {
+                            Button(LyricLinesView.editTitle(lyrics.lyrics), action: editLyrics)
+                                .buttonStyle(.bordered)
+                                .fixedSize()
+                        }
                     }
                 }
-                Spacer(minLength: 8)
-                if lyrics.phase != .searching && lyrics.phase != .idle {
-                    Button(LyricLinesView.editTitle(lyrics.lyrics), action: editLyrics)
-                        .buttonStyle(.bordered)
-                        .fixedSize()
-                }
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -684,6 +696,11 @@ struct LyricLaneView: View {
         } else {
             lane
         }
+    }
+
+    /// True when the empty lane has Add Lyrics… or Edit Lyrics…: not while the lookup goes on.
+    nonisolated static func showsLyricsButton(phase: LyricsModel.Phase) -> Bool {
+        phase != .searching && phase != .idle
     }
 
     /// The text of the lane when it has no lines: what the clip gets, and why.

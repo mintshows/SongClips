@@ -155,6 +155,11 @@ struct SearchStepInspectorTests {
         #expect(FindView.inspectorStep(hasSong: true, hasSource: true) == .useSource)
     }
 
+    @Test func theSubtitleSaysTheStepUntilASongIsChosen() {
+        #expect(EditorView.subtitle(artist: nil) == "Choose a song and an audio source")
+        #expect(EditorView.subtitle(artist: "Oasis") == "Oasis", "The editor step keeps the artist")
+    }
+
     @Test func theNextStepNamesTheButton() {
         #expect(FindView.nextStep(hasClip: false) == "Use This Audio to open the editor.")
         #expect(FindView.nextStep(hasClip: true).hasPrefix("Use This Audio Instead"))
