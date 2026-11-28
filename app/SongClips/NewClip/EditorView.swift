@@ -111,7 +111,7 @@ struct EditorView: View {
         }
         .frame(minWidth: 900, minHeight: 600)
         .navigationTitle(session?.clip.target.title ?? "New Clip")
-        .navigationSubtitle(session?.clip.target.artist ?? "")
+        .navigationSubtitle(EditorView.subtitle(artist: session?.clip.target.artist))
         .searchable(text: $find.query, isPresented: $searchFocused, placement: .toolbar,
                     prompt: "Song, artist or YouTube link")
         .onSubmit(of: .search) {
@@ -215,6 +215,11 @@ struct EditorView: View {
             }
             .help(showsInspector ? "Hide the inspector" : "Show the inspector")
         }
+    }
+
+    /// The artist of the clip in the window. Before a song is chosen, the step of the search.
+    nonisolated static func subtitle(artist: String?) -> String {
+        artist ?? "Choose a song and an audio source"
     }
 
     /// Why Make Clip is not available now, for its help tag. Nil when it is available.
