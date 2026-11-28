@@ -7,6 +7,9 @@ struct FindView: View {
     var onNext: (SearchSong, SourceResult) -> Void
     /// Goes back to the clip in the window, when the window has a clip. Nil hides the button.
     var onCancel: (() -> Void)?
+    /// True when the inspector shows. Then Use This Audio is in the inspector (D2), and the footer
+    /// does not have it. When the inspector is hidden, the footer has the button.
+    var inspectorShowsUseButton = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -114,19 +117,36 @@ struct FindView: View {
                     .controlSize(.large)
                     .keyboardShortcut(.cancelAction)
             }
-            Button {
-                if let song = model.selectedSong, let source = model.selectedSource {
-                    onNext(song, source)
-                }
-            } label: {
-                Label(onCancel == nil ? "Use This Audio" : "Use This Audio Instead", systemImage: "arrow.right")
+            // One primary action (D2): the button is in the inspector while the inspector shows.
+            if !inspectorShowsUseButton {
+                UseAudioButton(model: model, hasClip: onCancel != nil, onNext: onNext)
+                    .controlSize(.large)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .keyboardShortcut(.return, modifiers: .command)
-            .disabled(model.selectedSong == nil || model.selectedSource == nil)
-            .help("Opens the clip editor with this song and this audio source (⌘↩)")
         }
+    }
+}
+
+/// Use This Audio: opens the clip editor with the selected song and audio source. It is the default
+/// button of the search step, so Return uses the audio. While the search field has text that is not
+/// searched yet, Return searches, so the button has no shortcut then.
+struct UseAudioButton: View {
+    var model: FindModel
+    var hasClip: Bool
+    var onNext: (SearchSong, SourceResult) -> Void
+
+    var body: some View {
+        Button {
+            if let song = model.selectedSong, let source = model.selectedSource {
+                onNext(song, source)
+            }
+        } label: {
+            Label(FindView.useButtonTitle(hasClip: hasClip), systemImage: "arrow.right")
+        }
+        .buttonStyle(.borderedProminent)
+        .keyboardShortcut(FindView.returnUsesAudio(query: model.query, searched: model.searchedQuery)
+                          ? .defaultAction : nil)
+        .disabled(model.selectedSong == nil || model.selectedSource == nil)
+        .help("Opens the clip editor with this song and this audio source (↩)")
     }
 }
 
@@ -215,12 +235,15 @@ struct BestMatchLabel: View {
     }
 }
 
-/// The selected audio source in the inspector of the search step (S05): what Use This Audio uses.
+/// The selected audio source in the inspector of the search step (S05), with the Use This Audio
+/// button at the bottom (D2).
 struct SourceSummaryView: View {
+    var model: FindModel
     var song: SearchSong
     var source: SourceResult
     /// True when the window has a clip. Then the button is Use This Audio Instead.
     var hasClip = false
+    var onNext: (SearchSong, SourceResult) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -248,12 +271,10 @@ struct SourceSummaryView: View {
                     ForEach(source.badges, id: \.self) { BadgeView(badge: $0) }
                 }
             }
-            Divider()
-            // The next step for the user, so it has the label color (D1).
-            Text(FindView.nextStep(hasClip: hasClip))
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            UseAudioButton(model: model, hasClip: hasClip, onNext: onNext)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -276,9 +297,16 @@ extension FindView {
         return hasSource ? .useSource : .chooseSource
     }
 
-    /// The line under the selected source: what Use This Audio does.
-    nonisolated static func nextStep(hasClip: Bool) -> String {
-        hasClip ? "Use This Audio Instead to make the clip with this audio." : "Use This Audio to open the editor."
+    /// The title of the Use This Audio button. With a clip in the window, the audio replaces its audio.
+    nonisolated static func useButtonTitle(hasClip: Bool) -> String {
+        hasClip ? "Use This Audio Instead" : "Use This Audio"
+    }
+
+    /// True when Return can use the selected audio. When the search field has new text that is
+    /// not searched yet, Return starts the search instead.
+    nonisolated static func returnUsesAudio(query: String, searched: String?) -> Bool {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty || text == searched
     }
 
     /// "Channel · 3:45". A part that the source does not have is left out.

@@ -105,7 +105,8 @@ struct EditorView: View {
                     .id(ObjectIdentifier(session))
             }
             if showsResults || session == nil {
-                FindView(model: find, onNext: choose, onCancel: session == nil ? nil : { showsResults = false })
+                FindView(model: find, onNext: choose, onCancel: session == nil ? nil : { showsResults = false },
+                         inspectorShowsUseButton: showsInspector)
                     .background(.background)
             }
         }
@@ -176,7 +177,7 @@ struct EditorView: View {
         switch FindView.inspectorStep(hasSong: find.selectedSong != nil, hasSource: find.selectedSource != nil) {
         case .useSource:
             if let song = find.selectedSong, let source = find.selectedSource {
-                SourceSummaryView(song: song, source: source, hasClip: session != nil)
+                SourceSummaryView(model: find, song: song, source: source, hasClip: session != nil, onNext: choose)
             }
         case .chooseSource:
             // A song is selected in the results: the next step is its audio source.
