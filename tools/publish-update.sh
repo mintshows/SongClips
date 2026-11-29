@@ -91,7 +91,9 @@ echo "The DMG is notarized and stapled."
 # MARK: The feed
 
 WORK=$(mktemp -d)
-trap 'git -C "$ROOT" worktree remove --force "$WORK/pages" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
+# The new branch of a first feed is only local and temporary: the push goes to gh-pages.
+NEW_LOCAL=gh-pages-new
+trap 'git -C "$ROOT" worktree remove --force "$WORK/pages" >/dev/null 2>&1 || true; git -C "$ROOT" branch -D "$NEW_LOCAL" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 
 step "Getting the feed from the gh-pages branch"
 if git -C "$ROOT" fetch --quiet origin gh-pages 2>/dev/null; then
@@ -99,8 +101,9 @@ if git -C "$ROOT" fetch --quiet origin gh-pages 2>/dev/null; then
     NEW_BRANCH=no
 else
     echo "The gh-pages branch does not exist yet. The script makes it."
+    git -C "$ROOT" branch -D "$NEW_LOCAL" >/dev/null 2>&1 || true  # from a run that stopped
     git -C "$ROOT" worktree add --quiet --detach "$WORK/pages" HEAD
-    git -C "$WORK/pages" checkout --quiet --orphan gh-pages-new
+    git -C "$WORK/pages" checkout --quiet --orphan "$NEW_LOCAL"
     git -C "$WORK/pages" rm -rf --quiet .
     python3 -I "$ROOT/tools/appcast.py" new "$WORK/pages/appcast.xml"
     touch "$WORK/pages/.nojekyll"
