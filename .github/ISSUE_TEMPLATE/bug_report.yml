@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in Song Clips does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. For a security problem, do not use this form: read SECURITY.md.
+        Do not paste passwords, tokens or other private data.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see the problem
+      placeholder: |
+        1. Open the Library.
+        2. Click …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: Song Clips > About Song Clips
+      placeholder: Version 1.0 beta (1)
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      placeholder: macOS 26.1
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where in the app?
+      options:
+        - New clip (search, clip, style, make)
+        - Library
+        - Post Song Clip
+        - Direct posting (Bluesky, Mastodon)
+        - Post in Browser (X, Threads, Instagram, TikTok, Facebook)
+        - Settings
+        - Other
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or logs
+      description: Optional. Remove your account names and private data first.

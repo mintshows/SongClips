@@ -1,0 +1,21 @@
+name: Feature request
+description: An idea to make Song Clips better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The job or the problem, not only the solution. For example "I post the same clip to 3 sites, and …".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How the app could help. A sketch or a screenshot is welcome.
+  - type: textarea
+    id: other
+    attributes:
+      label: Other ways you tried
+      description: Optional.

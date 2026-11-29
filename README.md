@@ -1,44 +1,102 @@
-# SocialSongClips
+# Song Clips
 
-Make a short, shareable video clip of a song for social media.
+**Song Clips** is a macOS app that makes a short video clip of a song for social media. You find a song, choose the part to share, and the app renders a video with the album art, the song title and, if you want, the lyrics. Then you post the clip to Bluesky and Mastodon directly, or to X, Threads, Instagram, TikTok and Facebook in a built-in browser.
 
-This repository holds the original Python command-line scripts. A native macOS app (SwiftUI) is in progress. See the [milestones](../../milestones) for the plan.
+The app is in **beta**.
 
-## macOS app
+## Download
 
-The app is in `app/`. It needs no Python and no Homebrew. It bundles two tools: `yt-dlp` for the YouTube audio and `deno`, the JavaScript runtime that yt-dlp needs for YouTube.
+Get the newest version from [Releases](../../releases). Open the DMG and drag **Song Clips** to Applications.
 
-The build gets the tools with `tools/fetch-helpers.sh` and puts them in `app/Helpers/`, which is not in git:
+The app is signed with a Developer ID and notarized by Apple.
 
-- **yt-dlp** is the latest stable release. A Release build checks for a newer one at each build, and a Debug build checks once a day. The script checks the file against the SHA-256 sums of the release. When `gpg` is installed, it also checks the signature of the sums with the yt-dlp signing key in `tools/yt-dlp-signing-key.asc`.
-- **deno** has a fixed version and a fixed SHA-256 sum.
+**Requirements:** macOS 15 or later, on Apple silicon or Intel.
 
-The first build downloads about 220 MB. Without network, a Debug build uses the Homebrew `yt-dlp` and `deno`, and a Release build stops with an error.
+## Features
+
+- **Find a song** by name. The app searches YouTube and the Apple Music catalog, and gets the album art.
+- **Choose the clip:** a start time and a length of 15, 30 or 60 seconds, with a waveform and a preview.
+- **Style the video:** 9:16, 1:1, 4:5 or 16:9, with the cover, the title and optional synced lyrics.
+- **Library** of your clips, with search, groups by format, Spotlight and Photos.
+- **Post Song Clip:** write the caption, add hashtags and the streaming links (Spotify, Apple Music, YouTube Music, Deezer and more, through song.link).
+- **Direct posting** to Bluesky and Mastodon, as a thread: the clip, then a reply with the links.
+- **Post in Browser** for X, Threads, Instagram, TikTok and Facebook: 3 steps show you how to post, and the app gives the site the video when it asks for a file.
+
+## Privacy
+
+Song Clips has no account, no analytics and no tracking.
+
+- **Your library** stays on your Mac, in `~/Library/Application Support/io.github.mintshows.SongClips/`.
+- **Your logins** (the Bluesky app password, the Mastodon token and optional Spotify keys) stay in your macOS Keychain.
+- **The built-in browser** keeps its own sign-ins, like Safari does. The sites see a normal Safari browser.
+- **Photos:** the app saves each new clip to Photos, in its own album. You can turn this off in Settings.
+
+The app contacts these services, and only when you use the feature that needs them:
+
+| Service | Why |
+| --- | --- |
+| YouTube (through [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | Search, and the audio of the song |
+| iTunes Search API | Song details and album art |
+| song.link, Deezer, MusicBrainz | Links to the song on the streaming services |
+| Spotify Web API (optional, with your own keys) | Better Spotify links |
+| [LRCLIB](https://lrclib.net) | Synced lyrics |
+| Bluesky, Mastodon | Direct posting, after you log in |
+| X, Threads, Instagram, TikTok, Facebook | Only in the built-in browser, when you open the site |
+| GitHub (yt-dlp releases) | A daily check for a newer yt-dlp |
+
+## Music rights
+
+Song Clips helps you share a short part of a song that you like. **You** are responsible for what you post. Make sure that you have the right to use the music, and follow the terms of YouTube and of the sites where you post. Many sites mute or remove clips with copyrighted music.
+
+## Build from source
+
+You need Xcode 27 or later.
+
+```sh
+git clone https://github.com/mintshows/SocialSongClips.git
+cd SocialSongClips
+sh tools/fetch-helpers.sh      # downloads yt-dlp and deno into app/Helpers (about 220 MB)
+open app/SongClips.xcodeproj
+```
+
+Then build and run the **SongClips** scheme. A Debug build uses an ad hoc signature, so you need no Apple account.
+
+The app bundles two tools, so it needs no Python and no Homebrew:
+
+- **yt-dlp** finds the song and downloads its audio. The build gets the latest stable release and checks it against the SHA-256 sums of the release. When `gpg` is installed, it also checks the signature of the sums with the yt-dlp signing key in `tools/yt-dlp-signing-key.asc`. A Release build checks for a newer yt-dlp at each build, and a Debug build once a day.
+- **deno** is the JavaScript runtime that yt-dlp needs for YouTube. It has a fixed version and a fixed SHA-256 sum.
 
 When the app opens, it copies the bundled yt-dlp to Application Support if the copy there is older. yt-dlp then updates itself there once a day.
 
-Debug builds use an ad hoc signature, so they need no Apple account. [RELEASING.md](RELEASING.md) says how to make a release signed with Developer ID and notarized, with `tools/release.sh`.
+Run the tests:
 
-## Scripts
+```sh
+cd app
+xcodebuild -project SongClips.xcodeproj -scheme SongClips -destination 'platform=macOS' test
+```
+
+[RELEASING.md](RELEASING.md) says how to make a release that is signed with a Developer ID and notarized.
+
+## Contributing
+
+Bug reports and ideas are welcome in [Issues](../../issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. To report a security problem, read [SECURITY.md](SECURITY.md).
+
+## Command-line scripts
+
+The repository started as three Python scripts. They still work, but the app replaces them.
 
 | Script | What it does |
 | --- | --- |
 | `songclip.py` | Finds the song on YouTube, cuts N seconds at a start time, and renders a vertical or square MP4 with the album art. |
-| `songlinks.py` | Collects streaming links (Spotify, Apple Music, YouTube, and more) for a song. |
+| `songlinks.py` | Collects streaming links (Spotify, Apple Music, YouTube and more) for a song. |
 | `songpost.py` | Posts the clip to Mastodon and Bluesky as a two-post thread: the clip, then a reply with the links and the album art. |
 
-Run each script with `--help` for its options.
+They need macOS, Python 3 with Pillow, and `yt-dlp` and `ffmpeg` (`brew install yt-dlp ffmpeg`). Run each script with `--help` for its options.
 
-### Requirements
-
-- macOS
-- Python 3 with Pillow
-- `yt-dlp` and `ffmpeg` (`brew install yt-dlp ffmpeg`)
-
-### Credentials
-
-`songpost.py` and the optional Spotify lookup in `songlinks.py` read credentials from a `.env` file next to the scripts, or from the macOS Keychain. The `.env` file is in `.gitignore`. Never commit it. See the docstring at the top of `songpost.py` for the keys.
+`songpost.py` and the optional Spotify lookup in `songlinks.py` read credentials from a `.env` file next to the scripts, or from the macOS Keychain. The `.env` file is in `.gitignore`. Never commit it. The docstring at the top of `songpost.py` lists the keys.
 
 ## License
 
 The code is under the [MIT license](LICENSE). The name "Song Clips", the app icon and the Mint Shows logo are not: see [TRADEMARKS.md](TRADEMARKS.md). The parts that come from other projects are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Song Clips is made by [Mint Shows](https://mintshows.com).
