@@ -199,6 +199,18 @@ struct Post: Codable, Sendable, Identifiable, Equatable, FetchableRecord, Mutabl
     var error: String?
     var postedAt: Date?
 
+    /// The address of the post, only when it is a web page (http or https with a host). An address
+    /// from an old log or from Mark as Posted can be anything, and "View Post" must not open a
+    /// file or another app (#189).
+    var webURL: URL? { url.flatMap(Self.webURL(from:)) }
+
+    static func webURL(from text: String) -> URL? {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host(), !host.isEmpty else { return nil }
+        return url
+    }
+
     static let clip = belongsTo(Clip.self)
 
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }

@@ -50,10 +50,19 @@ struct HelperTools: Sendable {
         bundledTool("deno")?.path ?? fallback("deno")
     }
 
-    /// yt-dlp and the arguments that come before all others: the JavaScript runtime.
+    /// yt-dlp and the arguments that come before all others: no config files, and the JavaScript runtime.
     func ytDLPCommand() throws -> (tool: String, arguments: [String]) {
         let tool = try ytDLP()
-        return (tool, deno().map { ["--js-runtimes", "deno:\($0)"] } ?? [])
+        return (tool, Self.ytDLPArguments(deno: deno()))
+    }
+
+    /// The first arguments of every yt-dlp run (#189). `--ignore-config` stops yt-dlp from reading
+    /// the user's yt-dlp config files, which can add `--exec`, read browser cookies or change the
+    /// update source.
+    static let noConfig = "--ignore-config"
+
+    static func ytDLPArguments(deno: String?) -> [String] {
+        [noConfig] + (deno.map { ["--js-runtimes", "deno:\($0)"] } ?? [])
     }
 
     /// True when the app runs its own copy of yt-dlp, which can update itself.
@@ -86,7 +95,7 @@ struct HelperTools: Sendable {
     /// The version of the yt-dlp that the app runs, for example "2026.11.23".
     func ytDLPVersion() async throws -> String {
         let tool = try ytDLP()
-        let output = try await ProcessRunner.run(tool, ["--version"])
+        let output = try await ProcessRunner.run(tool, [Self.noConfig, "--version"])
         return String(decoding: output.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -98,7 +107,7 @@ struct HelperTools: Sendable {
         }
         let tool = try ytDLP()
         do {
-            _ = try await ProcessRunner.run(tool, ["-U", "--no-warnings"], mergeOutput: true)
+            _ = try await ProcessRunner.run(tool, [Self.noConfig, "-U", "--no-warnings"], mergeOutput: true)
         } catch let failure as ProcessFailure where failure.status == 100 {
             // yt-dlp ends with code 100 after it replaced itself.
         } catch let failure as ProcessFailure {
