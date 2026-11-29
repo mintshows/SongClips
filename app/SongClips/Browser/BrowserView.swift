@@ -101,8 +101,10 @@ private struct ClipBar: View {
     }
 }
 
-/// The 3 steps to post the clip on the selected site (#168): paste the text, add the video,
-/// then mark the post. The next step has the accent color, and a done step has a checkmark.
+/// The 3 steps to post the clip on the selected site (#168), as one checklist strip (#181):
+/// copy the text, add the video, mark the post. A thin rule joins the steps. Only the button of the
+/// next step has the accent color, a done step has a green checkmark and dims, and one line under
+/// the strip says what to do next.
 private struct PostSteps: View {
     @Bindable var model: BrowserModel
     @State private var showsMarkSheet = false
@@ -111,50 +113,22 @@ private struct PostSteps: View {
 
     var body: some View {
         let site = model.selectedSite
-        let current = model.currentStep(on: site)
-        HStack(alignment: .top, spacing: 10) {
-            StepCard(number: 1, title: "Paste the text",
-                     detail: model.postText.isEmpty
-                        ? "This clip has no caption or links. Write the post on \(site.name)."
-                        : "Start a new post on \(site.name). Then press ⌘V to paste the caption and the links.",
-                     isDone: model.isDone(.pasteText, on: site), isCurrent: current == .pasteText) {
-                Button {
-                    model.copyText()
-                    copied = true
-                } label: {
-                    Label(copied ? "Copied" : "Copy Text", systemImage: copied ? "checkmark" : "doc.on.doc")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                StepItem(number: 1, title: "Copy the text", state: state(.pasteText)) {
+                    copyButton
                 }
-                .disabled(model.postText.isEmpty)
-                .help(model.postText.isEmpty ? "This clip has no caption or links" : model.postText)
-                .task(id: copied) {
-                    guard copied else { return }
-                    try? await Task.sleep(for: .seconds(3))
-                    copied = false
+                StepRule()
+                StepItem(number: 2, title: "Add the video", state: state(.addVideo)) {
+                    dragChip
                 }
-            }
-            StepCard(number: 2, title: "Add the video",
-                     detail: model.isDone(.addVideo, on: site) && !model.isPosted(on: site)
-                        ? "\(site.name) has the clip. Check it in the post."
-                        : "\(site.mediaButtonHint) The app gives \(site.name) this clip. You do not choose a file.",
-                     isDone: model.isDone(.addVideo, on: site), isCurrent: current == .addVideo) {
-                if let url = model.videoURL {
-                    Label("Or Drag the Video", systemImage: "film")
-                        .font(.callout)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(Color.accentColor.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-                        .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
-                        .help("Drag this into the post on the page to attach the video")
-                        .accessibilityLabel("Video of the clip. Drag it into the post.")
+                StepRule()
+                StepItem(number: 3, title: "Mark as posted", state: state(.markPosted)) {
+                    markButton
                 }
+                Spacer(minLength: 0)
             }
-            StepCard(number: 3, title: "Post, then mark it",
-                     detail: "Click Post on \(site.name). Then mark the clip as posted, so the Library shows it.",
-                     isDone: model.isDone(.markPosted, on: site), isCurrent: current == .markPosted) {
-                markButton
-            }
+            hint(on: site)
         }
         .sheet(isPresented: $showsMarkSheet) {
             MarkPostedSheet(site: model.selectedSite, url: $postURL) {
@@ -163,6 +137,66 @@ private struct PostSteps: View {
             } onCancel: {
                 showsMarkSheet = false
             }
+        }
+    }
+
+    private func state(_ step: BrowserModel.PostStep) -> StepState {
+        let site = model.selectedSite
+        if model.isSkipped(step) { return .skipped }
+        if model.isDone(step, on: site) { return .done }
+        return model.currentStep(on: site) == step ? .next : .waiting
+    }
+
+    /// One line, so the site page keeps its height. "Next:" is bold until the clip is posted.
+    private func hint(on site: SocialSite) -> some View {
+        let posted = model.currentStep(on: site) == nil
+        let label = Text(posted ? "" : "Next: ").fontWeight(.semibold).foregroundStyle(.primary)
+        let detail = Text(model.stepHint(on: site)).foregroundStyle(posted ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+        return Text("\(label)\(detail)")
+            .font(.callout)
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(model.stepHint(on: site))
+    }
+
+    private var copyButton: some View {
+        let skipped = model.isSkipped(.pasteText)
+        let isNext = state(.pasteText) == .next
+        return Button {
+            model.copyText()
+            copied = true
+        } label: {
+            if skipped {
+                // The badge already shows a dash, so the button has no icon.
+                Text("Nothing to Paste")
+            } else {
+                Label(copied ? "Copied" : "Copy Text", systemImage: copied ? "checkmark" : "doc.on.doc")
+            }
+        }
+        .stepButtonStyle(prominent: isNext)
+        .disabled(skipped)
+        .help(skipped ? "This clip has no caption or links" : model.postText)
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(3))
+            copied = false
+        }
+    }
+
+    @ViewBuilder private var dragChip: some View {
+        if let url = model.videoURL {
+            let done = state(.addVideo) == .done
+            Label(done ? "Video Added" : "Drag the Video", systemImage: done ? "checkmark" : "film")
+                .font(.callout)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color.accentColor.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                .fixedSize()
+                .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
+                .help("Drag this into the post on the page to attach the video")
+                .accessibilityLabel("Video of the clip. Drag it into the post.")
         }
     }
 
@@ -187,61 +221,78 @@ private struct PostSteps: View {
             } label: {
                 Label("Mark as Posted", systemImage: "checkmark.circle")
             }
-            .buttonStyle(.borderedProminent)
+            .stepButtonStyle(prominent: state(.markPosted) == .next)
             .help("Record that the clip is posted on \(site.name)")
         }
     }
 }
 
-/// One of the post steps: a number (a checkmark when done), a title, what to do, and a control.
-private struct StepCard<Control: View>: View {
+private enum StepState {
+    case waiting, next, done, skipped
+}
+
+/// One step of the strip: a number (a checkmark when done, a dash when skipped) and its control.
+private struct StepItem<Control: View>: View {
     var number: Int
     var title: String
-    var detail: String
-    var isDone: Bool
-    var isCurrent: Bool
+    var state: StepState
     @ViewBuilder var control: Control
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(spacing: 7) {
             ZStack {
                 Circle().fill(badgeColor)
-                if isDone {
-                    Image(systemName: "checkmark").font(.caption.weight(.bold))
-                } else {
-                    Text("\(number)").font(.callout.weight(.bold))
+                switch state {
+                case .done: Image(systemName: "checkmark").font(.caption2.weight(.bold))
+                case .skipped: Image(systemName: "minus").font(.caption2.weight(.bold))
+                case .next, .waiting: Text("\(number)").font(.caption.weight(.bold))
                 }
             }
-            .foregroundStyle(.white)
-            .frame(width: 24, height: 24)
+            .foregroundStyle(state == .waiting || state == .skipped ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
+            .frame(width: 22, height: 22)
             .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
-                // No vertical fixedSize: in the minimum size of the window, the text width is near
-                // zero, and a fixed height then makes the window content too tall.
-                Text(detail)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3, reservesSpace: true)
-                control
-                    .padding(.top, 2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            control
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(isCurrent ? AnyShapeStyle(Color.accentColor.opacity(0.08)) : AnyShapeStyle(.quaternary.opacity(0.35)),
-                    in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10)
-            .strokeBorder(isCurrent ? Color.accentColor.opacity(0.7) : Color.secondary.opacity(0.2),
-                          lineWidth: isCurrent ? 1.5 : 1))
+        .fixedSize()
+        .opacity(state == .done || state == .skipped ? 0.6 : 1)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Step \(number), \(title)\(isDone ? ", done" : "")")
+        .accessibilityLabel("Step \(number), \(title)\(stateLabel)")
+    }
+
+    private var stateLabel: String {
+        switch state {
+        case .done: ", done"
+        case .skipped: ", nothing to do"
+        case .next: ", next"
+        case .waiting: ""
+        }
     }
 
     private var badgeColor: Color {
-        if isDone { return .green }
-        return isCurrent ? .accentColor : .secondary.opacity(0.5)
+        switch state {
+        case .done: .green
+        case .next: .accentColor
+        case .waiting, .skipped: Color.secondary.opacity(0.2)
+        }
+    }
+}
+
+/// The thin rule between two steps. It grows with the window, up to 160 points, so the steps
+/// stay together on a wide window.
+private struct StepRule: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.secondary.opacity(0.25))
+            .frame(minWidth: 12, maxWidth: 160)
+            .frame(height: 1)
+            .accessibilityHidden(true)
+    }
+}
+
+private extension View {
+    /// The button of the next step has the accent color. The other buttons are plain.
+    @ViewBuilder func stepButtonStyle(prominent: Bool) -> some View {
+        if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
     }
 }
 

@@ -89,6 +89,27 @@ final class BrowserModel {
         return PostStep.allCases.first { !isDone($0, on: site) }
     }
 
+    /// True when the step has nothing to do: a clip with no caption and no links has no text to paste.
+    func isSkipped(_ step: PostStep) -> Bool {
+        step == .pasteText && clipId != nil && postText.isEmpty
+    }
+
+    /// The line under the post steps (#181): what to do in the current step, or that the clip is posted.
+    func stepHint(on site: SocialSite) -> String {
+        guard clipId != nil else { return "" }
+        switch currentStep(on: site) {
+        case .pasteText:
+            return "Click Copy Text. Then start a new post on \(site.name) and press ⌘V to paste the caption and the links."
+        case .addVideo:
+            let noText = isSkipped(.pasteText) ? "This clip has no text. Write the post on \(site.name). " : ""
+            return noText + "\(site.mediaButtonHint) The app gives \(site.name) this clip. You do not choose a file."
+        case .markPosted:
+            return "Click Post on \(site.name). Then click Mark as Posted, so the Library shows the post."
+        case nil:
+            return "Posted on \(site.name). The Library shows the post."
+        }
+    }
+
     static let noClipTitle = "Choose a Clip…"
     /// The line under the clip menu when no clip is chosen: the steps in this window.
     static let noClipHint = "Choose a clip, then open a site to post it."
