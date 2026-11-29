@@ -38,3 +38,7 @@ Run each script with `--help` for its options.
 ### Credentials
 
 `songpost.py` and the optional Spotify lookup in `songlinks.py` read credentials from a `.env` file next to the scripts, or from the macOS Keychain. The `.env` file is in `.gitignore`. Never commit it. See the docstring at the top of `songpost.py` for the keys.
+
+## License
+
+The code is under the [MIT license](LICENSE). The name "Song Clips", the app icon and the Mint Shows logo are not: see [TRADEMARKS.md](TRADEMARKS.md). The parts that come from other projects are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

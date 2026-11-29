@@ -21,6 +21,14 @@ struct AppInfoTests {
         #expect(AppInfo.releaseStage(from: 1) == nil)
     }
 
+    /// #185: the MIT license of GRDB needs its notice in each copy of the app.
+    @Test func theAppBundleHasTheGRDBLicense() throws {
+        let url = try #require(Bundle.main.url(forResource: "GRDB-LICENSE", withExtension: "txt"))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(text.contains("Gwendal Roué"))
+        #expect(text.contains("Permission is hereby granted, free of charge"))
+    }
+
     /// The test host is the app, so these read the built Info.plist.
     @Test func theAppBundleHasTheNameAndAVersionMadeOfNumbers() {
         #expect(AppInfo.name == "Song Clips")
