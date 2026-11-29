@@ -26,6 +26,9 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var popups: [NSWindow] = []
+    @ObservationIgnored private var popupObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
+    /// True after the user chose to stop the alerts of the page. A new page turns it off (#187).
+    @ObservationIgnored private var blocksAlerts = false
 
     init(site: SocialSite) {
         self.site = site
@@ -76,10 +79,11 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
     // MARK: WKUIDelegate
 
     /// The site asks for a file (its upload button). The tab gives it the clip, with no Finder
-    /// dialog. Without a clip, the normal open panel shows.
+    /// dialog. A page that is not on the site, and a tab without a clip, get the normal open panel (#187).
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
-        if let file = UploadChoice.file(for: fileForUpload, allowsDirectories: parameters.allowsDirectories) {
+        if let file = UploadChoice.file(for: fileForUpload, allowsDirectories: parameters.allowsDirectories,
+                                        originHost: frame.securityOrigin.host, site: site) {
             notice = "\(site.name) asked for a file. The app gave it the clip: \(file.lastPathComponent)."
             gaveFile = file
             completionHandler([file])
@@ -94,24 +98,40 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
-    /// A link or a login that opens a new window (for example "Continue with Apple") opens in a
-    /// small window of its own, so the login can report back to the page.
+    /// A login that opens a new window (for example "Continue with Apple") opens in a small window
+    /// of its own, so the login can report back to the page. Its title shows the real host. A new
+    /// window to another site opens in the default browser (#187).
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let url = navigationAction.request.url
+        switch PopupPolicy.decision(for: url) {
+        case .ignore:
+            return nil
+        case .defaultBrowser:
+            if let url { NSWorkspace.shared.open(url) }
+            return nil
+        case .inApp:
+            break
+        }
         let popup = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 680), configuration: configuration)
         popup.uiDelegate = self
         let window = NSWindow(contentRect: popup.frame, styleMask: [.titled, .closable, .resizable],
                               backing: .buffered, defer: false)
-        window.title = site.name
+        window.title = PopupPolicy.title(for: url, site: site)
         window.contentView = popup
         window.isReleasedWhenClosed = false
         window.center()
         window.makeKeyAndOrderFront(nil)
         popups.append(window)
+        let site = site
+        popupObservations[ObjectIdentifier(popup)] = popup.observe(\.url) { [weak window] popup, _ in
+            MainActor.assumeIsolated { window?.title = PopupPolicy.title(for: popup.url, site: site) }
+        }
         return popup
     }
 
     func webViewDidClose(_ webView: WKWebView) {
+        popupObservations[ObjectIdentifier(webView)] = nil
         guard let window = popups.first(where: { $0.contentView === webView }) else { return }
         window.close()
         popups.removeAll { $0 === window }
@@ -119,24 +139,40 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
-        let alert = NSAlert()
-        alert.messageText = site.name
-        alert.informativeText = message
+        guard !blocksAlerts else { completionHandler(); return }
+        let alert = pageAlert(message: message, host: frame.securityOrigin.host)
         alert.runModal()
+        if alert.suppressionButton?.state == .on { blocksAlerts = true }
         completionHandler()
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = site.name
-        alert.informativeText = message
+        guard !blocksAlerts else { completionHandler(false); return }
+        let alert = pageAlert(message: message, host: frame.securityOrigin.host)
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
-        completionHandler(alert.runModal() == .alertFirstButtonReturn)
+        let answer = alert.runModal() == .alertFirstButtonReturn
+        if alert.suppressionButton?.state == .on { blocksAlerts = true }
+        completionHandler(answer)
+    }
+
+    /// An alert from a page. The title is the host of the page, so a page cannot pretend to be
+    /// the site, and the user can stop more alerts from the page (#187).
+    private func pageAlert(message: String, host: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = PopupPolicy.alertTitle(host: host, site: site)
+        alert.informativeText = message
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "Do not show more alerts from this page"
+        return alert
     }
 
     // MARK: WKNavigationDelegate
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        blocksAlerts = false
+    }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         report(error)
@@ -156,11 +192,48 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate {
 
 /// When a site asks for a file, which file the app gives it.
 enum UploadChoice {
-    /// The clip, when there is one and it exists. Nil means: show the normal open panel.
-    static func file(for clip: URL?, allowsDirectories: Bool,
+    /// The clip, when there is one, it exists, and the page that asks is on the site of the tab
+    /// (#187). Nil means: show the normal open panel.
+    static func file(for clip: URL?, allowsDirectories: Bool, originHost: String?, site: SocialSite,
                      exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL? {
-        guard !allowsDirectories, let clip, exists(clip) else { return nil }
+        guard !allowsDirectories, site.owns(host: originHost), let clip, exists(clip) else { return nil }
         return clip
+    }
+}
+
+/// New windows and alerts from the pages in the built-in browser (#187).
+enum PopupPolicy {
+    enum Decision: Equatable {
+        /// A window of the app, for a login on a site or with Apple or Google.
+        case inApp
+        /// Another web site: the default browser opens it.
+        case defaultBrowser
+        /// Not a web address, for example a file or another app: nothing opens.
+        case ignore
+    }
+
+    /// The login domains that can open a window in the app, next to the built-in sites.
+    static let loginDomains = ["apple.com", "google.com"]
+
+    static func decision(for url: URL?) -> Decision {
+        // A page often opens an empty window, then sends it to the login. The title follows it.
+        guard let url, !url.absoluteString.isEmpty, url.absoluteString != "about:blank" else { return .inApp }
+        guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return .ignore }
+        let host = url.host()?.lowercased() ?? ""
+        let onSite = SocialSite.builtInBrowserSites.contains { $0.owns(host: host) }
+        let onLogin = loginDomains.contains { host == $0 || host.hasSuffix("." + $0) }
+        return onSite || onLogin ? .inApp : .defaultBrowser
+    }
+
+    /// "appleid.apple.com – X": the real host first, then the tab.
+    static func title(for url: URL?, site: SocialSite) -> String {
+        guard let host = url?.host(), !host.isEmpty else { return site.name }
+        return "\(host) – \(site.name)"
+    }
+
+    /// "x.com says": the host of the page that shows the alert.
+    static func alertTitle(host: String, site: SocialSite) -> String {
+        host.isEmpty ? site.name : "\(host) says"
     }
 }
 

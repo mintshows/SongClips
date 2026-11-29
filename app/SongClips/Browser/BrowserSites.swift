@@ -20,6 +20,26 @@ extension SocialSite {
         }
     }
 
+    /// The domains of the site. A host on one of these domains, or on a subdomain of one, belongs
+    /// to the site (#187). Mastodon has many servers, so it has none.
+    var domains: [String] {
+        switch self {
+        case .x: ["x.com", "twitter.com"]
+        case .threads: ["threads.com", "threads.net"]
+        case .instagram: ["instagram.com"]
+        case .tiktok: ["tiktok.com"]
+        case .facebook: ["facebook.com"]
+        case .bluesky: ["bsky.app"]
+        case .mastodon: []
+        }
+    }
+
+    /// True when the host is on one of the domains of the site, for example "www.x.com" for X.
+    func owns(host: String?) -> Bool {
+        guard let host = host?.lowercased(), !host.isEmpty else { return false }
+        return domains.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
     /// Where to click on the site to add a photo or a video to a new post (#168).
     var mediaButtonHint: String {
         switch self {
