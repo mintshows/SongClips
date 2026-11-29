@@ -14,14 +14,30 @@ struct ProcessFailure: LocalizedError, Sendable {
 
 /// Runs a command-line tool (yt-dlp) from an async context.
 enum ProcessRunner {
-    /// A GUI app does not get the shell PATH, so Homebrew folders are added here. A Debug build
-    /// without the bundled tools uses the Homebrew tools (`HelperTools`).
+    /// The macOS folders. A Release build runs its tools with only these folders in PATH, so that
+    /// a program in another folder cannot take the place of a system tool (#193).
+    static let systemPaths = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+
+    /// A GUI app does not get the shell PATH, so a Debug build adds the Homebrew folders. A Debug
+    /// build without the bundled tools uses the Homebrew tools (`HelperTools`).
     static var searchPaths: [String] {
         #if DEBUG
         // Test hook: -SCNoHomebrew YES hides the Homebrew tools, as on a Mac without Homebrew.
         if UserDefaults.standard.bool(forKey: "SCNoHomebrew") { return ["/usr/bin", "/bin"] }
+        return ["/opt/homebrew/bin", "/usr/local/bin"] + systemPaths
+        #else
+        return systemPaths
         #endif
-        return ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+    }
+
+    /// The PATH of a tool run. A Debug build adds the PATH of the app, a Release build does not.
+    static func path(inherited: String?) -> String {
+        #if DEBUG
+        let extra = UserDefaults.standard.bool(forKey: "SCNoHomebrew") ? [] : [inherited ?? ""].filter { !$0.isEmpty }
+        return (searchPaths + extra).joined(separator: ":")
+        #else
+        return systemPaths.joined(separator: ":")
+        #endif
     }
 
     struct Output: Sendable {
@@ -41,12 +57,7 @@ enum ProcessRunner {
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         var env = ProcessInfo.processInfo.environment
-        #if DEBUG
-        let inherited = UserDefaults.standard.bool(forKey: "SCNoHomebrew") ? [] : [env["PATH"] ?? ""]
-        #else
-        let inherited = [env["PATH"] ?? ""]
-        #endif
-        env["PATH"] = (searchPaths + inherited).joined(separator: ":")
+        env["PATH"] = path(inherited: env["PATH"])
         env.merge(extra) { _, new in new }
         process.environment = env
         let out = Pipe()

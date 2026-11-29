@@ -10,8 +10,10 @@ protocol SecretStore: Sendable {
 
 /// Generic passwords in the login Keychain, with the bundle identifier as the service name.
 ///
-/// The app has an ad hoc signature, so each new build is a different app for the Keychain. After
-/// a new build, macOS asks one time if the app can use its items. Click Always Allow.
+/// The Keychain gives an item only to the app that made it, by its signature. The Release app has
+/// a Developer ID signature, so its updates can use the same items. A Debug build has an ad hoc
+/// signature, so each new Debug build is a different app for the Keychain: macOS asks one time
+/// if the build can use the items. Click Always Allow.
 struct KeychainStore: SecretStore {
     static let app = KeychainStore(service: Bundle.main.bundleIdentifier ?? "io.github.mintshows.SongClips")
 

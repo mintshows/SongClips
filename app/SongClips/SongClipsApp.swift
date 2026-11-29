@@ -20,6 +20,7 @@ struct SongClipsApp: App {
         // Not in tests, because a test run must not change the library of the app.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             LibraryModel.emptyHoldingFolder()
+            ClipSharing.removeOldDragFolders()
         }
         // YouTube changes often: the newest bundled yt-dlp goes to Application Support now,
         // and yt-dlp updates itself once a day (#28).

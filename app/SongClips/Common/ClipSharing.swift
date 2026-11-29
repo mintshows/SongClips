@@ -59,11 +59,15 @@ enum ClipSharing {
         return name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
     }
 
+    /// The temporary folder for the drag folders.
+    static var dragFolder: URL { FileManager.default.temporaryDirectory.appending(path: "Drag", directoryHint: .isDirectory) }
+
     /// A folder with the files of `folder` under a readable name, in the temporary folder. The
-    /// files are hard links, so the folder uses no more disk space.
-    static func namedCopy(of folder: URL, name: String,
-                          in base: URL = FileManager.default.temporaryDirectory.appending(path: "Drag", directoryHint: .isDirectory)) throws -> URL {
+    /// files are hard links, so the folder uses no more disk space. The drag folders of earlier
+    /// drags are removed after an hour (#193).
+    static func namedCopy(of folder: URL, name: String, in base: URL = dragFolder) throws -> URL {
         let fm = FileManager.default
+        removeOldDragFolders(in: base)
         let target = base.appending(path: UUID().uuidString, directoryHint: .isDirectory)
             .appending(path: name, directoryHint: .isDirectory)
         try fm.createDirectory(at: target, withIntermediateDirectories: true)
@@ -76,6 +80,18 @@ enum ClipSharing {
             }
         }
         return target
+    }
+
+    /// Removes the drag folders that are older than `age`. The app of the drop can read the
+    /// files some time after the drop, so a new drag folder stays. A hard link is only a name,
+    /// so this never changes the clip in the library.
+    static func removeOldDragFolders(in base: URL = dragFolder, olderThan age: TimeInterval = 60 * 60, now: Date = .now) {
+        let fm = FileManager.default
+        guard let folders = try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: [.creationDateKey]) else { return }
+        for folder in folders {
+            let made = (try? folder.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
+            if now.timeIntervalSince(made) >= age { try? fm.removeItem(at: folder) }
+        }
     }
 
     /// False when AirDrop is not available on this Mac, or cannot send this file.

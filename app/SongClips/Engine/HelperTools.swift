@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Where the app finds yt-dlp and deno (#28).
@@ -6,6 +7,10 @@ import Foundation
 /// itself often, because YouTube changes often. A signed app cannot change its own files, so
 /// the app runs a copy of yt-dlp in Application Support/tools and updates that copy. deno runs
 /// from the app. A Debug build without the bundled tools uses the Homebrew tools.
+///
+/// The copy in Application Support is outside the signature of the app, and other programs can
+/// change it. So the app keeps the SHA-256 of the copy after each install and update, and checks
+/// it before each run (#193). When the copy changed, the app copies the bundled yt-dlp again.
 struct HelperTools: Sendable {
     /// Contents/Helpers of the app.
     var bundled: URL?
@@ -15,14 +20,27 @@ struct HelperTools: Sendable {
     var folder: URL
     /// Folders to search when the app has no bundled tool.
     var fallbackPaths = ProcessRunner.searchPaths
+    /// Keeps the SHA-256 of the copy in Application Support. The Release app uses the Keychain,
+    /// where other programs cannot change the value without a prompt.
+    var checksums: any SecretStore = ChecksumFile(folder: AppInfo.supportFolder.appending(path: "tools", directoryHint: .isDirectory))
 
     static var app: HelperTools {
         let versions = Bundle.main.url(forResource: "helper-versions", withExtension: "txt")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        let folder = AppInfo.supportFolder.appending(path: "tools", directoryHint: .isDirectory)
+        #if DEBUG
+        // A Debug build has an ad hoc signature, so the Keychain asks again after each build.
+        let checksums: any SecretStore = ChecksumFile(folder: folder)
+        #else
+        let checksums: any SecretStore = KeychainStore.app
+        #endif
         return HelperTools(bundled: Bundle.main.bundleURL.appending(path: "Contents/Helpers", directoryHint: .isDirectory),
                            bundledVersion: versions.flatMap { version(of: "yt-dlp", in: $0) },
-                           folder: AppInfo.supportFolder.appending(path: "tools", directoryHint: .isDirectory))
+                           folder: folder, checksums: checksums)
     }
+
+    /// The name of the SHA-256 in the checksum store.
+    static let checksumAccount = "yt-dlp SHA-256"
 
     /// The copy that updates itself.
     var updatableYTDLP: URL { folder.appending(path: "yt-dlp") }
@@ -32,12 +50,13 @@ struct HelperTools: Sendable {
     // MARK: Finding the tools
 
     /// The yt-dlp to run. The bundled one is copied to Application Support first, when that
-    /// folder has no copy or an older one.
+    /// folder has no copy, an older one, or a copy that changed after the last install or update.
     func ytDLP() throws -> String {
         if let source = bundledTool("yt-dlp") {
             let installed = try? String(contentsOf: versionFile, encoding: .utf8)
             let copyIsCurrent = FileManager.default.isExecutableFile(atPath: updatableYTDLP.path)
                 && !Self.isNewer(bundledVersion, than: installed)
+                && copyIsUnchanged
             if !copyIsCurrent { try install(source) }
             return updatableYTDLP.path
         }
@@ -73,8 +92,37 @@ struct HelperTools: Sendable {
         return file
     }
 
+    /// Only a Debug build looks for tools outside the app (#193). A Release build always has
+    /// its bundled tools, and must not run a program that another folder puts in their place.
     private func fallback(_ name: String) -> String? {
+        #if DEBUG
         fallbackPaths.map { "\($0)/\(name)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+        #else
+        nil
+        #endif
+    }
+
+    // MARK: The checksum of the copy (#193)
+
+    /// True when the copy in Application Support has the SHA-256 of the last install or update.
+    var copyIsUnchanged: Bool {
+        guard let expected = try? checksums.secret(for: Self.checksumAccount),
+              let actual = Self.sha256(of: updatableYTDLP) else { return false }
+        return actual == expected
+    }
+
+    /// Keeps the SHA-256 of the copy, after an install or an update.
+    func recordChecksum() throws {
+        guard let value = Self.sha256(of: updatableYTDLP) else {
+            throw EngineError(message: "The app cannot read yt-dlp in \(folder.path).")
+        }
+        try checksums.setSecret(value, for: Self.checksumAccount)
+    }
+
+    /// The SHA-256 of a file as hex text, or nil when the file cannot be read.
+    static func sha256(of file: URL) -> String? {
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return nil }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Copies the bundled yt-dlp to Application Support. A temporary name and a rename make
@@ -88,6 +136,7 @@ struct HelperTools: Sendable {
             throw EngineError(message: "The app cannot install yt-dlp in \(folder.path).")
         }
         try (bundledVersion ?? "").write(to: versionFile, atomically: true, encoding: .utf8)
+        try recordChecksum()
     }
 
     // MARK: Updates
@@ -113,7 +162,12 @@ struct HelperTools: Sendable {
         } catch let failure as ProcessFailure {
             throw EngineError(message: "The yt-dlp update failed: \(YTDLPClient.plainError(failure.localizedDescription))")
         }
-        let version = try await ytDLPVersion()
+        // yt-dlp checks the SHA-256 of the new version before it replaces itself. The app then
+        // keeps the checksum of the new copy. If the update stops half way, the checksum does not
+        // match, and the next run copies the bundled yt-dlp again.
+        try recordChecksum()
+        let output = try await ProcessRunner.run(tool, [Self.noConfig, "--version"])
+        let version = String(decoding: output.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         try version.write(to: versionFile, atomically: true, encoding: .utf8)
         return version
     }
@@ -203,5 +257,27 @@ struct HelperTools: Sendable {
             if x != y { return x > y }
         }
         return false
+    }
+}
+
+/// The checksum store of a Debug build and of the tests: a small file next to the copy.
+struct ChecksumFile: SecretStore {
+    let folder: URL
+
+    private func file(_ account: String) -> URL {
+        folder.appending(path: account.replacingOccurrences(of: " ", with: "-").lowercased())
+    }
+
+    func secret(for account: String) throws -> String? {
+        try? String(contentsOf: file(account), encoding: .utf8)
+    }
+
+    func setSecret(_ value: String, for account: String) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try value.write(to: file(account), atomically: true, encoding: .utf8)
+    }
+
+    func deleteSecret(for account: String) throws {
+        try? FileManager.default.removeItem(at: file(account))
     }
 }
