@@ -168,7 +168,7 @@ final class ShareModel {
             if opened.contains(site) && !postsDirectly(site) { return .markPosted }
             return nil
         }
-        return post(on: site)?.url.flatMap(URL.init(string:)).map(SiteNextStep.viewPost)
+        return post(on: site)?.webURL.map(SiteNextStep.viewPost)
     }
 
     /// True when the site has no post of the clip yet. For a direct post, a missing reply also

@@ -67,7 +67,7 @@ extension ClipSummary {
 
     /// The address of the clip post on the site.
     func postURL(on site: SocialSite) -> URL? {
-        posts(on: site).lazy.compactMap { $0.url.flatMap(URL.init(string:)) }.first
+        posts(on: site).lazy.compactMap(\.webURL).first
     }
 }
 

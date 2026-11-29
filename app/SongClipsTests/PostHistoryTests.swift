@@ -59,6 +59,24 @@ struct PostHistoryTests {
         #expect(summary.postURL(on: .bluesky)?.absoluteString == "https://bsky.app/p/1")
     }
 
+    /// #189: View Post opens only a web page, never a file or another app.
+    @Test(arguments: [
+        ("https://bsky.app/profile/a/post/1", true),
+        ("http://example.com/p/1", true),
+        (" https://x.com/a/status/1 ", true),
+        ("file:///Applications/Calculator.app", false),
+        ("javascript:alert(1)", false),
+        ("customscheme://open", false),
+        ("https://", false),
+        ("x.com/a/status/1", false),
+        ("", false),
+    ])
+    func viewPostOpensOnlyWebPages(address: String, opens: Bool) {
+        #expect((Post.webURL(from: address) != nil) == opens)
+        let post = Post(clipId: 1, platform: "x", status: .marked, url: address)
+        #expect((post.webURL != nil) == opens)
+    }
+
     @Test func anUnfinishedPostNeedsAttention() throws {
         let (db, id) = try library(posts: [
             Self.part1,

@@ -232,7 +232,7 @@ private struct PostSteps: View {
         let site = model.selectedSite
         if model.isPosted(on: site) {
             Menu {
-                if let link = model.post(on: site)?.url.flatMap(URL.init(string:)) {
+                if let link = model.post(on: site)?.webURL {
                     Link("View Post", destination: link)
                 }
                 if model.post(on: site)?.status == .marked {

@@ -111,14 +111,14 @@ struct HelperToolsTests {
 
         let command = try folders.tools().ytDLPCommand()
 
-        #expect(command.arguments == ["--js-runtimes", "deno:\(folders.bundled.appending(path: "deno").path)"])
+        #expect(command.arguments == ["--ignore-config", "--js-runtimes", "deno:\(folders.bundled.appending(path: "deno").path)"])
     }
 
-    @Test func noJavaScriptRuntimeGivesNoExtraArguments() throws {
+    @Test func noJavaScriptRuntimeGivesOnlyTheConfigArgument() throws {
         let folders = try Folders()
         defer { folders.remove() }
         try folders.tool("yt-dlp", in: folders.homebrew)
-        #expect(try folders.tools(bundledVersion: nil).ytDLPCommand().arguments.isEmpty)
+        #expect(try folders.tools(bundledVersion: nil).ytDLPCommand().arguments == ["--ignore-config"])
     }
 
     @Test(arguments: [
@@ -177,6 +177,12 @@ struct HelperToolsTests {
         #expect(AudioCache.downloadError("ERROR: [youtube] v: Requested format is not available. Use --list-formats")
                 == "This video has no AAC audio, so the app cannot use it. Choose another audio source.")
         #expect(AudioCache.downloadError("ERROR: HTTP Error 403") == "The audio download failed: HTTP Error 403")
+    }
+
+    /// #189: every yt-dlp run starts with --ignore-config, so the user's config files do not apply.
+    @Test func ytDLPIgnoresTheConfigFiles() {
+        #expect(HelperTools.ytDLPArguments(deno: nil) == ["--ignore-config"])
+        #expect(HelperTools.ytDLPArguments(deno: "/app/deno") == ["--ignore-config", "--js-runtimes", "deno:/app/deno"])
     }
 }
 
