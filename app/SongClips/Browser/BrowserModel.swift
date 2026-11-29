@@ -68,13 +68,16 @@ final class BrowserModel {
 
     /// The clip whose text was copied last with Copy Text. Step 1 is done for this clip.
     private(set) var copiedClipId: Int64?
+    /// For each site, the clip whose text the tab put into a new post (#180). Step 1 is done
+    /// for this clip on this site.
+    private(set) var filledClipIds: [SocialSite: Int64] = [:]
 
     /// True when the step is done for the chosen clip on the site.
     func isDone(_ step: PostStep, on site: SocialSite) -> Bool {
         guard let clipId else { return false }
         switch step {
         case .pasteText:
-            return copiedClipId == clipId || postText.isEmpty
+            return copiedClipId == clipId || postText.isEmpty || hasFilledText(on: site)
         case .addVideo:
             guard let videoURL else { return false }
             return tabs[site]?.gaveFile == videoURL || isPosted(on: site)
@@ -99,10 +102,14 @@ final class BrowserModel {
         guard clipId != nil else { return "" }
         switch currentStep(on: site) {
         case .pasteText:
+            if site.fillsInText {
+                return "Click New Post with Text. \(site.name) opens a new post with the caption and the links in it."
+            }
             return "Click Copy Text. Then start a new post on \(site.name) and press ⌘V to paste the caption and the links."
         case .addVideo:
-            let noText = isSkipped(.pasteText) ? "This clip has no text. Write the post on \(site.name). " : ""
-            return noText + "\(site.mediaButtonHint) The app gives \(site.name) this clip. You do not choose a file."
+            let before = isSkipped(.pasteText) ? "This clip has no text. Write the post on \(site.name). "
+                : hasFilledText(on: site) ? "The new post has the text. " : ""
+            return before + "\(site.mediaButtonHint) The app gives \(site.name) this clip. You do not choose a file."
         case .markPosted:
             return "Click Post on \(site.name). Then click Mark as Posted, so the Library shows the post."
         case nil:
@@ -124,12 +131,43 @@ final class BrowserModel {
         clip.map(menuTitle(of:)) ?? "No clip chosen"
     }
 
-    /// Opens a page of a site for a clip (from the Share screen).
+    /// Opens a page of a site for a clip (from the Share screen). The page is the new post of
+    /// the site, so on a site that takes the text, the post has the text.
     func open(_ site: SocialSite, url: URL, clipId: Int64, summaries: [ClipSummary]) {
         self.clipId = clipId
         update(summaries: summaries)
         selectedSite = site
         tab(for: site).load(url)
+        if site.fillsInText, !postText.isEmpty { filledClipIds[site] = clipId }
+    }
+
+    // MARK: New post with the text (#180)
+
+    /// True when the tab of the site put the text of the chosen clip into a new post.
+    func hasFilledText(on site: SocialSite) -> Bool {
+        clipId != nil && filledClipIds[site] == clipId
+    }
+
+    /// The new-post page of the site with the text of the chosen clip in it. Nil when the site
+    /// does not take the text (Facebook, Instagram, TikTok) or the clip has no text.
+    func composeURL(on site: SocialSite, defaults: UserDefaults = .standard) -> URL? {
+        guard clipId != nil, site.fillsInText, !postText.isEmpty else { return nil }
+        return site.composeURL(text: postText, mastodonServer: defaults.string(forKey: MastodonServer.key) ?? "")
+    }
+
+    /// Opens a new post on the site with the text of the chosen clip in it. Step 1 is then done.
+    func startPost(on site: SocialSite) {
+        guard let url = composeURL(on: site), let clipId else { return }
+        tab(for: site).load(url)
+        filledClipIds[site] = clipId
+    }
+
+    /// The first page of an empty tab: a new post with the text when the site takes it, or else
+    /// the home page of the site.
+    func loadFirstPage(on site: SocialSite) {
+        let tab = tab(for: site)
+        guard !tab.hasPage else { return }
+        if composeURL(on: site) != nil { startPost(on: site) } else { tab.loadHomeIfEmpty() }
     }
 
     // MARK: Clip

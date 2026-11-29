@@ -161,7 +161,7 @@ struct BrowserTests {
         #expect(model.stepHint(on: .x).isEmpty, "No clip, no hint")
         model.choose(summary)
         #expect(!model.isSkipped(.pasteText))
-        #expect(model.stepHint(on: .x).hasPrefix("Click Copy Text."))
+        #expect(model.stepHint(on: .facebook).hasPrefix("Click Copy Text."))
 
         let pasteboard = NSPasteboard(name: .init("BrowserTests-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
@@ -173,6 +173,48 @@ struct BrowserTests {
         model.markPosted(on: .x, url: "")
         model.update(summaries: try db.clipSummaries())
         #expect(model.stepHint(on: .x) == "Posted on X. The Library shows the post.")
+    }
+
+    /// #180: on X and Threads, the tab opens a new post with the text in it.
+    @MainActor @Test func xAndThreadsGetTheTextInANewPost() throws {
+        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: "Hi & more"))
+        let model = BrowserModel(database: db)
+        #expect(model.composeURL(on: .x) == nil, "No clip, no new post")
+        model.choose(summary)
+
+        let url = try #require(model.composeURL(on: .x))
+        #expect(url.host() == "x.com")
+        #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "Hi & more")
+        #expect(model.composeURL(on: .threads)?.host() == "www.threads.com")
+        #expect(model.composeURL(on: .instagram) == nil)
+        #expect(model.composeURL(on: .facebook) == nil)
+
+        #expect(model.stepHint(on: .x).hasPrefix("Click New Post with Text."))
+        #expect(model.stepHint(on: .facebook).hasPrefix("Click Copy Text."))
+        #expect(!model.hasFilledText(on: .x))
+        #expect(model.currentStep(on: .x) == .pasteText)
+    }
+
+    /// #180: a post opened from Post Song Clip has the text, so step 1 is done on that site only.
+    @MainActor @Test func aPostFromTheShareWindowHasTheText() throws {
+        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: "Hi"))
+        let model = BrowserModel(database: db)
+        model.open(.x, url: URL(string: "about:blank")!, clipId: summary.clip.id!, summaries: [summary])
+        #expect(model.hasFilledText(on: .x))
+        #expect(model.isDone(.pasteText, on: .x))
+        #expect(model.currentStep(on: .x) == .addVideo)
+        #expect(model.stepHint(on: .x).hasPrefix("The new post has the text. In the new post"))
+        #expect(!model.hasFilledText(on: .threads))
+
+        // Facebook does not take the text, so the user must still paste it.
+        model.open(.facebook, url: URL(string: "about:blank")!, clipId: summary.clip.id!, summaries: [summary])
+        #expect(!model.hasFilledText(on: .facebook))
+        #expect(model.currentStep(on: .facebook) == .pasteText)
+
+        // Another clip has not had its text put in a post.
+        let other = try db.insertClip(Clip(songId: summary.song.id!, startSeconds: 5, lengthSeconds: 10, caption: "B"), renders: [])
+        model.choose(try #require(try db.clipSummary(id: other.clip.id!)))
+        #expect(!model.hasFilledText(on: .x))
     }
 
     /// #181: a clip with no caption and no links has nothing to paste. Step 1 is skipped, not done.
