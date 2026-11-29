@@ -35,9 +35,9 @@ struct BrowserView: View {
         .navigationSubtitle(BrowserModel.subtitle(for: model.clip))
         .onAppear {
             model.update(summaries: summaries)
-            tab.loadHomeIfEmpty()
+            model.loadFirstPage(on: model.selectedSite)
         }
-        .onChange(of: model.selectedSite) { model.tab(for: model.selectedSite).loadHomeIfEmpty() }
+        .onChange(of: model.selectedSite) { model.loadFirstPage(on: model.selectedSite) }
         .onChange(of: summaries) { model.update(summaries: summaries) }
     }
 }
@@ -115,8 +115,9 @@ private struct PostSteps: View {
         let site = model.selectedSite
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                StepItem(number: 1, title: "Copy the text", state: state(.pasteText)) {
-                    copyButton
+                StepItem(number: 1, title: site.fillsInText ? "Start the post with the text" : "Copy the text",
+                         state: state(.pasteText)) {
+                    if site.fillsInText && !model.isSkipped(.pasteText) { newPostButton } else { copyButton }
                 }
                 StepRule()
                 StepItem(number: 2, title: "Add the video", state: state(.addVideo)) {
@@ -157,6 +158,33 @@ private struct PostSteps: View {
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(model.stepHint(on: site))
+    }
+
+    /// On X and Threads: opens a new post with the text in it (#180). Its menu also has Copy Text,
+    /// for a post that the user starts on the page.
+    private var newPostButton: some View {
+        let site = model.selectedSite
+        let filled = model.hasFilledText(on: site)
+        return Menu {
+            Button("Copy Text") {
+                model.copyText()
+                copied = true
+            }
+        } label: {
+            Label(copied ? "Copied" : filled ? "Text in Post" : "New Post with Text",
+                  systemImage: copied || filled ? "checkmark" : "square.and.pencil")
+        } primaryAction: {
+            model.startPost(on: site)
+        }
+        .menuStyle(.button)
+        .stepButtonStyle(prominent: state(.pasteText) == .next)
+        .fixedSize()
+        .help(filled ? "Open a new post with the text again" : "Open a new post on \(site.name) with the caption and the links in it")
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(3))
+            copied = false
+        }
     }
 
     private var copyButton: some View {
