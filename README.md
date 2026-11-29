@@ -53,8 +53,8 @@ Song Clips helps you share a short part of a song that you like. **You** are res
 You need Xcode 27 or later.
 
 ```sh
-git clone https://github.com/mintshows/SocialSongClips.git
-cd SocialSongClips
+git clone https://github.com/mintshows/SongClips.git
+cd SongClips
 sh tools/fetch-helpers.sh      # downloads yt-dlp and deno into app/Helpers (about 220 MB)
 open app/SongClips.xcodeproj
 ```

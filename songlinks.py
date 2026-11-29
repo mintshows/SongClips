@@ -33,7 +33,7 @@ from pathlib import Path
 
 UA_BROWSER = {"User-Agent": "Mozilla/5.0 (Macintosh) songlinks"}
 # MusicBrainz asks for a contact URL or email in the User-Agent.
-UA_MB = {"User-Agent": "songlinks/1.0 ( https://github.com/mintshows/SocialSongClips )",
+UA_MB = {"User-Agent": "songlinks/1.0 ( https://github.com/mintshows/SongClips )",
          "Accept": "application/json"}
 
 # display order + labels for the share text

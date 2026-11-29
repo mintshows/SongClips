@@ -40,7 +40,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PLATFORMS = ["mastodon", "bluesky"]
-UA = "songpost/1.0 (+https://github.com/mintshows/SocialSongClips)"
+UA = "songpost/1.0 (+https://github.com/mintshows/SongClips)"
 BSKY_LIMIT = 300
 MASTO_LIMIT = 500
 SHARE_ORDER = ["Spotify", "Apple Music", "YouTube"]
