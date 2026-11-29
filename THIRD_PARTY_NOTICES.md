@@ -15,7 +15,7 @@ an icon in another way, read the brand guidelines of its owner and the
 Streaming services: Spotify, Apple Music, YouTube Music, YouTube, TIDAL, Deezer, Pandora,
 SoundCloud, Bandcamp.
 
-Social sites: Bluesky, Mastodon, Threads, X, Facebook, Instagram.
+Social sites: Bluesky, Mastodon, Threads, X, Facebook, Instagram, TikTok.
 
 song.link and Amazon Music use SF Symbols.
 

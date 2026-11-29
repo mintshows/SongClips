@@ -13,6 +13,7 @@ struct BrowserTests {
         (.threads, "https://www.threads.net/@someone/post/DCabc123"),
         (.instagram, "https://www.instagram.com/p/DCabc123/"),
         (.instagram, "https://www.instagram.com/reel/DCabc123/"),
+        (.tiktok, "https://www.tiktok.com/@someone/video/7441234567890123456"),
         (.facebook, "https://www.facebook.com/someone/posts/pfbid0abc"),
         (.facebook, "https://www.facebook.com/reel/123456"),
         (.facebook, "https://www.facebook.com/watch?v=123456"),
@@ -29,6 +30,9 @@ struct BrowserTests {
         (.x, "https://example.com/someone/status/1"),
         (.threads, "https://www.threads.com/"),
         (.instagram, "https://www.instagram.com/someone/"),
+        (.tiktok, "https://www.tiktok.com/@someone"),
+        (.tiktok, "https://www.tiktok.com/tiktokstudio/upload"),
+        (.tiktok, "https://example.com/@someone/video/1"),
         (.facebook, "https://www.facebook.com/"),
         (.bluesky, "https://bsky.app/profile/someone.bsky.social"),
         (.mastodon, "https://mstdn.social/@someone"),
@@ -38,7 +42,7 @@ struct BrowserTests {
     }
 
     @Test func builtInSitesAreTheBrowserOnlySites() {
-        #expect(SocialSite.builtInBrowserSites == [.x, .threads, .instagram, .facebook])
+        #expect(SocialSite.builtInBrowserSites == [.x, .threads, .instagram, .tiktok, .facebook])
         #expect(!SocialSite.bluesky.usesBuiltInBrowser)
         #expect(SocialSite.allCases.allSatisfy { $0.homeURL != nil })
     }

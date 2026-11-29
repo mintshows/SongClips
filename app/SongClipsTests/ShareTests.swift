@@ -41,6 +41,17 @@ struct ShareTests {
         #expect(items?.count == 1)
     }
 
+    @Test func tiktokOpensTheStudioUploadPage() throws {
+        let url = try #require(SocialSite.tiktok.composeURL(text: "a", mastodonServer: ""))
+        #expect(url.absoluteString == "https://www.tiktok.com/tiktokstudio/upload")
+        #expect(SocialSite.tiktok.homeURL == url)
+        #expect(!SocialSite.tiktok.fillsInText)
+        #expect(SocialSite.tiktok.name == "TikTok")
+        #expect(SocialSite.tiktok.limit == 4_000)
+        #expect(SocialSite.tiktok.count("Hi 👋🏽") == 4)
+        #expect(SocialSite.tiktok.usesBuiltInBrowser)
+    }
+
     @Test func mastodonUsesTheServerSetting() throws {
         #expect(SocialSite.mastodon.composeURL(text: "a", mastodonServer: "https://Hachyderm.io/")?.host() == "hachyderm.io")
         #expect(SocialSite.mastodon.composeURL(text: "a", mastodonServer: "")?.host() == MastodonServer.fallback)
