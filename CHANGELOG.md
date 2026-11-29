@@ -4,6 +4,10 @@ The notable changes in each release. The version numbers follow [Semantic Versio
 
 ## Not released yet
 
+## 1.0 Beta 2 — 2026-11-29
+
+The first version that can update itself. [Download](https://github.com/mintshows/SongClips/releases/tag/v1.0-beta.2)
+
 - **Check for Updates…** in the app menu, and an App Updates section in Settings. Song Clips checks GitHub once a day, and each update is signed (#176). Users of 1.0 beta must download this version by hand, because 1.0 beta has no updater.
 - **TikTok** in Post in Browser, after Instagram (#177).
 - **Post steps** are one checklist strip, with a "Next:" line that says what to do (#181).
