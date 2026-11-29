@@ -110,6 +110,7 @@ struct AppCommands: Commands {
     @FocusedValue(\.styleScreen) private var style
     @FocusedValue(\.libraryActions) private var library
     @Environment(\.openWindow) private var openWindow
+    private let updater = AppUpdater.shared
 
     var body: some Commands {
         SidebarCommands()
@@ -117,6 +118,11 @@ struct AppCommands: Commands {
 
         CommandGroup(replacing: .appInfo) {
             Button("About \(AppInfo.name)") { openWindow(id: AppInfo.aboutWindowID) }
+            // Updates of the app (#176). Only builds with the updater show it.
+            if updater.isAvailable {
+                Button("Check for Updates…") { updater.checkForUpdates() }
+                    .disabled(!updater.canCheckForUpdates)
+            }
         }
 
         CommandGroup(replacing: .newItem) {

@@ -34,6 +34,7 @@ struct SettingsView: View {
                 BlueskyAccountSection()
                 MastodonAccountSection()
                 SpotifySection()
+                AppUpdatesSection()
                 HelperToolsSection()
                     .id(SettingsView.toolsSection)
             }
@@ -60,6 +61,30 @@ struct SettingsView: View {
         case .restricted: "Not allowed on this Mac"
         case .notDetermined: "Asked when the first clip is saved"
         @unknown default: "Unknown"
+        }
+    }
+}
+
+/// Updates of the app itself (#176), with Sparkle. Only builds with the updater show the section.
+struct AppUpdatesSection: View {
+    @Bindable private var updater = AppUpdater.shared
+
+    var body: some View {
+        if updater.isAvailable {
+            Section {
+                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
+                Toggle("Download and install updates automatically", isOn: $updater.automaticallyDownloads)
+                    .disabled(!updater.automaticallyChecks)
+                LabeledContent("Last check", value: AppUpdater.lastCheckText(updater.lastCheck))
+                Button("Check for Updates…") { updater.checkForUpdates() }
+                    .disabled(!updater.canCheckForUpdates)
+            } header: {
+                Text("App Updates")
+            } footer: {
+                Text("\(AppInfo.name) checks GitHub once a day for a new version. Each update is signed, and it installs when you quit the app.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

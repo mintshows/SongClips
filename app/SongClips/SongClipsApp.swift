@@ -24,6 +24,8 @@ struct SongClipsApp: App {
         // YouTube changes often: the newest bundled yt-dlp goes to Application Support now,
         // and yt-dlp updates itself once a day (#28).
         HelperTools.prepareAtLaunch()
+        // Updates of the app (#176): Sparkle starts now and checks the feed when the user allows it.
+        _ = AppUpdater.shared
     }
 
     var body: some Scene {

@@ -101,6 +101,26 @@ APP="$OUT/$APP_NAME"
 ditto "${APPS[0]}" "$APP"
 echo "App: $APP"
 
+# MARK: Sparkle
+
+# Sparkle (#176) has helper programs in its framework: Autoupdate, Updater.app and two XPC
+# services. They come with the signature of the Sparkle project, and notarization needs ours,
+# with the hardened runtime and a timestamp. The order is from the inside out, then the app again,
+# because the signature of the app covers the framework.
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+if [ -d "$SPARKLE" ]; then
+    step "Signing the Sparkle helpers"
+    resign() { codesign --force --sign "$IDENTITY_HASH" --options runtime --timestamp "$@"; }
+    B="$SPARKLE/Versions/B"
+    [ -d "$B/XPCServices/Installer.xpc" ] && resign "$B/XPCServices/Installer.xpc"
+    [ -d "$B/XPCServices/Downloader.xpc" ] && resign --preserve-metadata=entitlements "$B/XPCServices/Downloader.xpc"
+    [ -f "$B/Autoupdate" ] && resign "$B/Autoupdate"
+    [ -d "$B/Updater.app" ] && resign "$B/Updater.app"
+    resign "$SPARKLE"
+    resign --entitlements "$ROOT/app/SongClips/SongClips.entitlements" "$APP"
+    echo "Sparkle and the app are signed again."
+fi
+
 # MARK: The version
 
 PLIST="$APP/Contents/Info.plist"
