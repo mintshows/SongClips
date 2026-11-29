@@ -27,5 +27,11 @@
 			<dict/>
 		</dict>
 	</array>
+	<!-- The Sparkle update feed and the public EdDSA key (issue #176). The private key is in the
+	     keychain of the maintainer and never in the repository. RELEASING.md has the details. -->
+	<key>SUFeedURL</key>
+	<string>https://mintshows.github.io/SocialSongClips/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>PoSEqWVF5vkqf98yUu25tHBI/GPX7weBLk0CV28f+jE=</string>
 </dict>
 </plist>

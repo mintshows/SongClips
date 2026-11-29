@@ -28,6 +28,22 @@ You need a paid Apple Developer Program membership and these things on the Mac:
 
 The first time the script signs, macOS can ask if `codesign` may use the key of the certificate. Click Always Allow.
 
+4. **The Sparkle update key** (#176). Sparkle signs each update with an EdDSA key, and the app installs only updates with a valid signature. The private key is in the login keychain, and the public key is `SUPublicEDKey` in `app/SongClips-Info.plist`. To make a new key on a new Mac, run Sparkle's tool once (after a build has downloaded Sparkle):
+
+   ```sh
+   "$(find build app -path '*/Sparkle/bin/generate_keys' -type f | head -1)"
+   ```
+
+   **Keep a backup of the private key.** Without it, the apps that users have cannot get updates. Export it to a file, keep the file in a safe place (for example a password manager), and delete the file:
+
+   ```sh
+   "$(find build app -path '*/Sparkle/bin/generate_keys' -type f | head -1)" -x sparkle-private-key.txt
+   ```
+
+   To use the key on another Mac, import the file there with `generate_keys -f sparkle-private-key.txt`. Never commit the file, and never paste the key in a chat.
+
+5. **GitHub Pages** for the update feed. After the first `tools/publish-update.sh`, open Settings > Pages of the repository and choose **Deploy from a branch**, branch `gh-pages`, folder `/ (root)`. The feed is then at `https://mintshows.github.io/SocialSongClips/appcast.xml`. GitHub Pages and the DMG downloads work only when the repository is public.
+
 ## Making a release
 
 From the repository root:
@@ -46,6 +62,8 @@ The script:
 6. makes the DMG, for example `Song Clips 1.0 beta.dmg`, from the version and the `SCReleaseStage` of the app, then signs, notarizes and staples it;
 7. checks the app and the DMG with Gatekeeper (`spctl`).
 
+Before step 4, the script signs the helper programs inside `Sparkle.framework` (Autoupdate, Updater.app and the XPC services) with the Developer ID, then signs the app again. Notarization needs our signature on every program in the app.
+
 Everything goes to `build/release/`, which git ignores. The build log is `build/release/xcodebuild.log`.
 
 ### Without notarization
@@ -63,6 +81,31 @@ This does steps 1 to 4 only. Nothing goes to Apple, and the script makes no DMG.
 | `SONGCLIPS_SIGN_IDENTITY` | The identity to use, by its SHA-1 hash or its name, when the keychain has more than one. |
 | `SONGCLIPS_TEAM_ID` | The team ID, when the name of the identity does not have it. |
 | `SONGCLIPS_NOTARY_PROFILE` | The notarytool profile. The default is `songclips-notary`. |
+
+## Publishing an update
+
+Users get the new version with **Check for Updates…** in the app menu, or once a day when automatic checks are on. Sparkle compares the build number (`CFBundleVersion`), so each release needs a higher build number.
+
+1. In Xcode, raise **Build** (`CURRENT_PROJECT_VERSION`) by 1 for the SongClips target. Change **Version** (`MARKETING_VERSION`) and `SCReleaseStage` in `app/SongClips-Info.plist` when they change. Merge this change with a PR.
+2. Make the release: `sh tools/release.sh`.
+3. Write the release notes in a Markdown file, for example `build/release/notes.md`. Short paragraphs and `- ` bullets show best in the update window.
+4. Try it on this Mac first, with nothing published:
+
+   ```sh
+   sh tools/publish-update.sh --notes build/release/notes.md --dry-run
+   ```
+
+5. Publish:
+
+   ```sh
+   sh tools/publish-update.sh --notes build/release/notes.md
+   ```
+
+   The script makes the GitHub release (for example `v1.0-beta.2`, a pre-release when the app has a stage) with the DMG, signs the DMG with the Sparkle key, adds the version to `appcast.xml` and pushes it to the `gh-pages` branch.
+
+6. Check the feed in a browser after a few minutes, then use **Check for Updates…** in an older version of the app.
+
+`tools/appcast.py` makes and changes the feed. The newest version is first, and the older versions stay in the feed.
 
 ## Checking the result
 
