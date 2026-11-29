@@ -17,7 +17,7 @@ final class AppUpdater {
     static let shared = AppUpdater()
 
     /// The feed. Info.plist has the same address in `SUFeedURL`; a test checks that they agree.
-    static let feedURL = URL(string: "https://mintshows.github.io/SocialSongClips/appcast.xml")!
+    static let feedURL = URL(string: "https://mintshows.github.io/SongClips/appcast.xml")!
 
     /// The updater runs in Release builds, and not in tests. A Debug build can turn it on with
     /// `-SCUpdaterEnabled YES` to see the menu and the Settings section.

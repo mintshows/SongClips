@@ -42,7 +42,9 @@ The first time the script signs, macOS can ask if `codesign` may use the key of 
 
    To use the key on another Mac, import the file there with `generate_keys -f sparkle-private-key.txt`. Never commit the file, and never paste the key in a chat.
 
-5. **GitHub Pages** for the update feed. After the first `tools/publish-update.sh`, open Settings > Pages of the repository and choose **Deploy from a branch**, branch `gh-pages`, folder `/ (root)`. The feed is then at `https://mintshows.github.io/SocialSongClips/appcast.xml`. GitHub Pages and the DMG downloads work only when the repository is public.
+5. **GitHub Pages** for the update feed. After the first `tools/publish-update.sh`, open Settings > Pages of the repository and choose **Deploy from a branch**, branch `gh-pages`, folder `/ (root)`. The feed is then at `https://mintshows.github.io/SongClips/appcast.xml`. GitHub Pages and the DMG downloads work only when the repository is public.
+
+   **Do not rename the repository or the account.** Each app has the feed address in its Info.plist, and GitHub Pages does not redirect to a new name. After a rename, the apps that people have cannot find updates.
 
 ## Making a release
 

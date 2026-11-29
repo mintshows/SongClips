@@ -13,7 +13,7 @@
     python3 tools/appcast.py latest FILE
         Prints the highest build number in the feed, or 0.
 
-The feed is on the gh-pages branch, at https://mintshows.github.io/SocialSongClips/appcast.xml.
+The feed is on the gh-pages branch, at https://mintshows.github.io/SongClips/appcast.xml.
 tools/publish-update.sh runs this script. The script uses only the Python standard library.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ from pathlib import Path
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 ET.register_namespace("sparkle", SPARKLE)
 TITLE = "Song Clips"
-SITE = "https://github.com/mintshows/SocialSongClips"
+SITE = "https://github.com/mintshows/SongClips"
 
 
 def s(tag: str) -> str:

@@ -21,8 +21,8 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT="$ROOT/build/release"
-REPO="mintshows/SocialSongClips"
-FEED_URL="https://mintshows.github.io/SocialSongClips/appcast.xml"
+REPO="mintshows/SongClips"
+FEED_URL="https://mintshows.github.io/SongClips/appcast.xml"
 NOTES=""
 DRY_RUN=no
 
