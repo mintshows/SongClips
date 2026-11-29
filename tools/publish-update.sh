@@ -63,17 +63,23 @@ FEED_IN_APP=$(plist_value SUFeedURL)
 [ "$FEED_IN_APP" = "$FEED_URL" ] || fail "The app has SUFeedURL '$FEED_IN_APP', not $FEED_URL."
 [ -n "$(plist_value SUPublicEDKey)" ] || fail "The app has no SUPublicEDKey."
 
-# v1.0-beta.2 for a beta, v1.0 for a final release.
+# The tag comes from the version and the stage: "Beta 2" gives v1.0-beta.2, and no stage
+# gives v1.0. Each release needs a new stage label, for example "Beta 3" or "RC 1".
 if [ -n "$STAGE" ]; then
-    TAG="v$VERSION-$(printf '%s' "$STAGE" | tr ' ' '-').$BUILD"
-    ASSET="Song-Clips-$VERSION-$(printf '%s' "$STAGE" | tr ' ' '-')-$BUILD.dmg"
+    SLUG=$(printf '%s' "$STAGE" | tr '[:upper:]' '[:lower:]' | tr -s ' ' '.')
+    [[ "$SLUG" =~ ^[a-z0-9.]+$ ]] || fail "Use only letters, numbers and spaces in SCReleaseStage: $STAGE"
+    TAG="v$VERSION-$SLUG"
+    ASSET="Song-Clips-$VERSION-$SLUG.dmg"
     PRERELEASE=(--prerelease)
 else
     TAG="v$VERSION"
     ASSET="Song-Clips-$VERSION.dmg"
     PRERELEASE=()
 fi
-TITLE="Song Clips $VERSION${STAGE:+ $STAGE} ($BUILD)"
+TITLE="Song Clips $VERSION${STAGE:+ $STAGE}"
+if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+    fail "The release $TAG exists. Change SCReleaseStage (for example to the next beta) and raise the build number."
+fi
 URL="https://github.com/$REPO/releases/download/$TAG/$ASSET"
 echo "$TITLE: tag $TAG, file $ASSET"
 
