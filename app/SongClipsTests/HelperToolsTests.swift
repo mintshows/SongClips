@@ -29,7 +29,8 @@ struct HelperToolsTests {
         }
 
         func tools(bundledVersion: String? = "2026.11.23") -> HelperTools {
-            HelperTools(bundled: bundled, bundledVersion: bundledVersion, folder: support, fallbackPaths: [homebrew.path])
+            HelperTools(bundled: bundled, bundledVersion: bundledVersion, folder: support, fallbackPaths: [homebrew.path],
+                        checksums: ChecksumFile(folder: support))
         }
     }
 
@@ -46,11 +47,89 @@ struct HelperToolsTests {
         #expect(try String(contentsOf: tools.versionFile, encoding: .utf8) == "2026.11.23")
         #expect(tools.canUpdate)
 
-        // An update changes the copy. The next call keeps it.
+        // An update changes the copy and keeps its checksum. The next call keeps the copy.
         try folders.tool("yt-dlp", in: folders.support, says: "updated")
         try "2026.12.24".write(to: tools.versionFile, atomically: true, encoding: .utf8)
+        try tools.recordChecksum()
         _ = try tools.ytDLP()
         #expect(try String(contentsOf: tools.updatableYTDLP, encoding: .utf8).contains("updated"))
+    }
+
+    /// #193: another program changes the copy in Application Support. The app does not run it,
+    /// and copies the bundled yt-dlp again.
+    @Test func aChangedCopyIsReplacedWithTheBundledYTDLP() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.tool("yt-dlp", in: folders.bundled, says: "bundled")
+        let tools = folders.tools()
+        _ = try tools.ytDLP()
+        #expect(tools.copyIsUnchanged)
+
+        try folders.tool("yt-dlp", in: folders.support, says: "changed")
+        #expect(!tools.copyIsUnchanged)
+
+        _ = try tools.ytDLP()
+        #expect(try String(contentsOf: tools.updatableYTDLP, encoding: .utf8).contains("bundled"))
+        #expect(tools.copyIsUnchanged)
+    }
+
+    /// A copy with no checksum (for example from an older version of the app) is replaced one time.
+    @Test func aCopyWithoutAChecksumIsReplaced() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.tool("yt-dlp", in: folders.bundled, says: "bundled")
+        try FileManager.default.createDirectory(at: folders.support, withIntermediateDirectories: true)
+        try folders.tool("yt-dlp", in: folders.support, says: "old")
+        let tools = folders.tools()
+        try "2026.11.23".write(to: tools.versionFile, atomically: true, encoding: .utf8)
+
+        _ = try tools.ytDLP()
+
+        #expect(try String(contentsOf: tools.updatableYTDLP, encoding: .utf8).contains("bundled"))
+        #expect(tools.copyIsUnchanged)
+    }
+
+    /// After `yt-dlp -U` replaces itself, the app keeps the checksum of the new copy and runs it.
+    @Test func anUpdateKeepsTheChecksumOfTheNewCopy() async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        // A fake yt-dlp: -U writes a new version over itself and ends with code 100.
+        let updater = """
+        #!/bin/sh
+        if [ "$2" = "-U" ]; then
+          printf '#!/bin/sh\necho 2026.12.24\n' > "$0.new" && chmod 755 "$0.new" && mv "$0.new" "$0"
+          exit 100
+        fi
+        echo 2026.11.23
+        """
+        let file = folders.bundled.appending(path: "yt-dlp")
+        try updater.write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        let tools = folders.tools()
+
+        let version = try await tools.updateYTDLP()
+
+        #expect(version == "2026.12.24")
+        #expect(tools.copyIsUnchanged)
+        _ = try tools.ytDLP()
+        #expect(try String(contentsOf: tools.updatableYTDLP, encoding: .utf8).contains("2026.12.24"), "The update stays")
+    }
+
+    @Test func theChecksumIsTheSHA256OfTheFile() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        let file = folders.root.appending(path: "abc")
+        try Data("abc".utf8).write(to: file)
+        #expect(HelperTools.sha256(of: file) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        #expect(HelperTools.sha256(of: folders.root.appending(path: "missing")) == nil)
+    }
+
+    /// #193: a Debug build adds the Homebrew folders and the PATH of the app. (A Release build
+    /// uses only `systemPaths`; the tests run a Debug build.)
+    @Test func theToolPathHasTheSystemFolders() {
+        let path = ProcessRunner.path(inherited: "/somewhere/bin").split(separator: ":").map(String.init)
+        for folder in ["/usr/bin", "/bin"] { #expect(path.contains(folder)) }
+        #expect(ProcessRunner.systemPaths == ["/usr/bin", "/bin", "/usr/sbin", "/sbin"])
     }
 
     @Test func aNewerBundledYTDLPReplacesAnOlderCopy() throws {

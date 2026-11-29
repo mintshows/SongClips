@@ -47,6 +47,26 @@ struct BlueskyTests {
         #expect(http.requests.first?.url?.host() == "entry.example.test")
     }
 
+    /// #193: the access token goes to the server in the DID document, so the app uses it only
+    /// when it is https. Else the session uses the entryway.
+    @Test func aServerWithoutHTTPSIsNotUsed() async throws {
+        let plain = Self.session.replacingOccurrences(of: "https://pds.example.test/", with: "http://pds.example.test/")
+        let http = FakeHTTP(["/xrpc/com.atproto.server.createSession": [(200, plain)]])
+        let api = BlueskyAPI(http: http, entryway: URL(string: "https://entry.example.test")!)
+        let session = try await api.createSession(identifier: "tester", password: "abcd-efgh-ijkl-mnop")
+        #expect(session.pds == URL(string: "https://entry.example.test"))
+    }
+
+    @Test(arguments: [
+        ("https://pds.example.test/", "https://pds.example.test"), ("HTTPS://pds.example.test", "HTTPS://pds.example.test"),
+        ("https://pds.example.test:8443", "https://pds.example.test:8443"),
+        ("http://pds.example.test", nil), ("ws://pds.example.test", nil), ("file:///etc", nil),
+        ("https://", nil), ("pds.example.test", nil), ("https://user:pw@pds.example.test", nil), ("", nil),
+    ] as [(String, String?)])
+    func serverAddressesMustBeHTTPS(text: String, expected: String?) {
+        #expect(BlueskyAPI.serverURL(text)?.absoluteString == expected)
+    }
+
     @MainActor @Test func loginKeepsTheAppPasswordInTheSecretStore() async throws {
         let http = FakeHTTP(["/xrpc/com.atproto.server.createSession": [(200, Self.session)]])
         let secrets = MemorySecrets()

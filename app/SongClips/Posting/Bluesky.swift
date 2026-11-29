@@ -143,8 +143,17 @@ struct BlueskyAPI: Sendable {
                                      json: Body(identifier: Self.identifier(identifier), password: password))
         let reply = try await http.decoded(SessionReply.self, from: request)
         let pds = reply.didDoc?.service?.first { $0.id == "#atproto_pds" }
-            .flatMap { URL(string: $0.serviceEndpoint.trimmingCharacters(in: ["/"])) }
+            .flatMap { Self.serverURL($0.serviceEndpoint) }
         return BlueskySession(did: reply.did, handle: reply.handle, accessJwt: reply.accessJwt, pds: pds ?? entryway)
+    }
+
+    /// The server from the DID document of the account, only when it is https with a host
+    /// (#193). The access token goes to this server, so the app never sends it without TLS.
+    static func serverURL(_ text: String) -> URL? {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: ["/"])),
+              url.scheme?.lowercased() == "https", let host = url.host(), !host.isEmpty,
+              url.user == nil, url.password == nil else { return nil }
+        return url
     }
 
     // MARK: Uploads

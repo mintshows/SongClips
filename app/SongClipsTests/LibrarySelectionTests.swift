@@ -178,6 +178,28 @@ struct LibrarySelectionTests {
         #expect(original[.systemFileNumber] as? Int == link[.systemFileNumber] as? Int, "A hard link, not a copy")
     }
 
+    /// #193: a new drag removes the drag folders that are more than an hour old. The clip files
+    /// stay, because the drag folders have hard links.
+    @Test func oldDragFoldersAreRemoved() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appending(path: "drag-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? fm.removeItem(at: base) }
+        let clip = base.appending(path: "clip", directoryHint: .isDirectory)
+        try fm.createDirectory(at: clip, withIntermediateDirectories: true)
+        try Data("v".utf8).write(to: clip.appending(path: "clip.mp4"))
+        let out = base.appending(path: "out", directoryHint: .isDirectory)
+
+        let old = try ClipSharing.namedCopy(of: clip, name: "Old", in: out).deletingLastPathComponent()
+        try fm.setAttributes([.creationDate: Date.now.addingTimeInterval(-2 * 3600)], ofItemAtPath: old.path)
+        let recent = try ClipSharing.namedCopy(of: clip, name: "Recent", in: out).deletingLastPathComponent()
+        let new = try ClipSharing.namedCopy(of: clip, name: "New", in: out).deletingLastPathComponent()
+
+        #expect(!fm.fileExists(atPath: old.path))
+        #expect(fm.fileExists(atPath: recent.path))
+        #expect(fm.fileExists(atPath: new.path))
+        #expect(fm.fileExists(atPath: clip.appending(path: "clip.mp4").path), "The clip stays")
+    }
+
     @Test func theFolderNameHasNoSlashOrColon() {
         let summary = ClipSummary(clip: Clip(songId: 1, startSeconds: 0, lengthSeconds: 15),
                                   song: Song(artist: "AC/DC", title: "T.N.T: Live"), source: nil, renders: [], posts: [])
