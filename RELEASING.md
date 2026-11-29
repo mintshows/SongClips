@@ -86,7 +86,7 @@ This does steps 1 to 4 only. Nothing goes to Apple, and the script makes no DMG.
 
 Users get the new version with **Check for Updates…** in the app menu, or once a day when automatic checks are on. Sparkle compares the build number (`CFBundleVersion`), so each release needs a higher build number.
 
-1. In Xcode, raise **Build** (`CURRENT_PROJECT_VERSION`) by 1 for the SongClips target. Change **Version** (`MARKETING_VERSION`) and `SCReleaseStage` in `app/SongClips-Info.plist` when they change. Merge this change with a PR.
+1. In Xcode, raise **Build** (`CURRENT_PROJECT_VERSION`) by 1 for the SongClips target. Give each release a new label: change `SCReleaseStage` in `app/SongClips-Info.plist` (for example from `Beta 2` to `Beta 3`, or to an empty value for the final release), and **Version** (`MARKETING_VERSION`) when it changes. The tag comes from the version and the stage: `1.0` and `Beta 2` give `v1.0-beta.2`. Merge this change with a PR.
 2. Make the release: `sh tools/release.sh`.
 3. Write the release notes in a Markdown file, for example `build/release/notes.md`. Short paragraphs and `- ` bullets show best in the update window.
 4. Try it on this Mac first, with nothing published:

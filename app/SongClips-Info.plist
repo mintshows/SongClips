@@ -5,7 +5,7 @@
 	<!-- The release stage after the version, for the About window (issue #153). Empty for a
 	     final release. CFBundleShortVersionString stays numbers only. -->
 	<key>SCReleaseStage</key>
-	<string>beta</string>
+	<string>Beta 2</string>
 	<!-- The Services menu item for selected text (issue #73). Xcode adds the other keys. -->
 	<key>NSServices</key>
 	<array>
