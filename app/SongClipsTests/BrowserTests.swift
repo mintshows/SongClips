@@ -158,6 +158,39 @@ struct BrowserTests {
         #expect(model.currentStep(on: .x) == nil)
     }
 
+    /// #181: one line under the steps says what to do next.
+    @MainActor @Test func theHintSaysWhatToDoNext() throws {
+        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: "Hi"))
+        let model = BrowserModel(database: db)
+        #expect(model.stepHint(on: .x).isEmpty, "No clip, no hint")
+        model.choose(summary)
+        #expect(!model.isSkipped(.pasteText))
+        #expect(model.stepHint(on: .x).hasPrefix("Click Copy Text."))
+
+        let pasteboard = NSPasteboard(name: .init("BrowserTests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        model.copyText(to: pasteboard)
+        #expect(model.stepHint(on: .facebook) == "In the new post, click Photo/Video. The app gives Facebook this clip. You do not choose a file.")
+
+        model.tab(for: .x).gaveFile = model.videoURL
+        #expect(model.stepHint(on: .x).hasPrefix("Click Post on X."))
+        model.markPosted(on: .x, url: "")
+        model.update(summaries: try db.clipSummaries())
+        #expect(model.stepHint(on: .x) == "Posted on X. The Library shows the post.")
+    }
+
+    /// #181: a clip with no caption and no links has nothing to paste. Step 1 is skipped, not done.
+    @MainActor @Test func aClipWithNoTextSkipsStepOne() throws {
+        let (db, summary) = try libraryWithClip(draft: ShareDraft(caption: ""))
+        let model = BrowserModel(database: db)
+        model.choose(summary)
+        #expect(model.postText.isEmpty)
+        #expect(model.isSkipped(.pasteText))
+        #expect(!model.isSkipped(.addVideo))
+        #expect(model.currentStep(on: .x) == .addVideo)
+        #expect(model.stepHint(on: .x).hasPrefix("This clip has no text. Write the post on X. In the new post"))
+    }
+
     @Test func eachBrowserSiteSaysWhereToAddTheVideo() {
         for site in SocialSite.allCases {
             #expect(site.mediaButtonHint.hasPrefix("In the new") || site.mediaButtonHint.hasPrefix("Click"))
