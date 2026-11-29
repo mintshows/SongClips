@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>Song Clips</title>
+    <link>https://github.com/mintshows/SongClips</link>
+    <description>Updates of Song Clips</description>
+    <language>en</language>
+    <item>
+      <title>Version 1.0 Beta 2 (2)</title>
+      <pubDate>Sun, 29 Nov 2026 16:20:09 +0000</pubDate>
+      <sparkle:version>2</sparkle:version>
+      <sparkle:shortVersionString>1.0 Beta 2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <description>&lt;p&gt;The second beta of Song Clips. It is the first version that can update itself.&lt;/p&gt;
+&lt;h3&gt;New&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;&lt;b&gt;Check for Updates…&lt;/b&gt; in the Song Clips menu, and an &lt;b&gt;App Updates&lt;/b&gt; section in Settings. Song Clips checks for a new version once a day. Each update is signed, and it installs when you quit the app.&lt;/li&gt;&lt;li&gt;&lt;b&gt;TikTok&lt;/b&gt; in Post in Browser, after Instagram.&lt;/li&gt;&lt;li&gt;&lt;b&gt;X and Threads:&lt;/b&gt; &amp;quot;New Post with Text&amp;quot; opens a new post with the caption and the links in it.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Post steps:&lt;/b&gt; the steps are one checklist strip, with a &amp;quot;Next:&amp;quot; line that tells you what to do.&lt;/li&gt;&lt;/ul&gt;
+&lt;h3&gt;Security&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;The built-in browser gives a clip only to the site of the tab. Popups and alerts show their real address.&lt;/li&gt;&lt;li&gt;yt-dlp ignores config files, and the app checks its copy of yt-dlp before each run.&lt;/li&gt;&lt;li&gt;A Release build uses only its own tools.&lt;/li&gt;&lt;li&gt;Bluesky sends the login token only over https.&lt;/li&gt;&lt;li&gt;View Post opens only web links.&lt;/li&gt;&lt;/ul&gt;
+&lt;h3&gt;Other&lt;/h3&gt;
+&lt;ul&gt;&lt;li&gt;Song Clips is open source, with the MIT license.&lt;/li&gt;&lt;/ul&gt;
+&lt;p&gt;If you have 1.0 beta, download this version by hand, because 1.0 beta cannot update itself. After this version, updates come automatically.&lt;/p&gt;</description>
+      <enclosure url="https://github.com/mintshows/SongClips/releases/download/v1.0-beta.2/Song-Clips-1.0-beta.2.dmg" length="134155912" type="application/octet-stream" sparkle:edSignature="bDaFyxK6631wQeJJonaB3xMH5ymjeSaFdoMwbZYI8pKhQOm2c4RTAGvhjf1ZCZ7RQ1uIds2TAXzf0/3nWncmDg==" />
+    </item>
+  </channel>
+</rss>
