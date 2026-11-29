@@ -51,10 +51,62 @@ struct BrowserTests {
 
     @Test func uploadGivesTheClipOnlyWhenItExists() {
         let clip = URL(filePath: "/clips/a.mp4")
-        #expect(UploadChoice.file(for: clip, allowsDirectories: false, exists: { _ in true }) == clip)
-        #expect(UploadChoice.file(for: clip, allowsDirectories: false, exists: { _ in false }) == nil)
-        #expect(UploadChoice.file(for: clip, allowsDirectories: true, exists: { _ in true }) == nil)
-        #expect(UploadChoice.file(for: nil, allowsDirectories: false, exists: { _ in true }) == nil)
+        func file(_ clip: URL?, directories: Bool = false, host: String? = "x.com", exists: Bool = true) -> URL? {
+            UploadChoice.file(for: clip, allowsDirectories: directories, originHost: host, site: .x, exists: { _ in exists })
+        }
+        #expect(file(clip) == clip)
+        #expect(file(clip, host: "upload.x.com") == clip)
+        #expect(file(clip, host: "twitter.com") == clip)
+        #expect(file(clip, exists: false) == nil)
+        #expect(file(clip, directories: true) == nil)
+        #expect(file(nil) == nil)
+    }
+
+    /// #187: a page that is not on the site of the tab never gets the clip.
+    @Test(arguments: ["evil.example", "x.com.evil.example", "notx.com", "ads.doubleclick.net", "", nil] as [String?])
+    func otherPagesDoNotGetTheClip(host: String?) {
+        let clip = URL(filePath: "/clips/a.mp4")
+        #expect(UploadChoice.file(for: clip, allowsDirectories: false, originHost: host, site: .x, exists: { _ in true }) == nil)
+    }
+
+    @Test func eachBuiltInSiteOwnsItsHosts() {
+        #expect(SocialSite.threads.owns(host: "www.threads.net"))
+        #expect(SocialSite.instagram.owns(host: "WWW.Instagram.com"))
+        #expect(SocialSite.tiktok.owns(host: "www.tiktok.com"))
+        #expect(SocialSite.facebook.owns(host: "upload.facebook.com"))
+        #expect(!SocialSite.facebook.owns(host: "facebook.com.example"))
+        #expect(!SocialSite.x.owns(host: "instagram.com"))
+        #expect(!SocialSite.mastodon.owns(host: "mastodon.social"))
+        for site in SocialSite.builtInBrowserSites {
+            #expect(!site.domains.isEmpty)
+            #expect(site.owns(host: site.homeURL?.host()), "\(site) owns its home page")
+        }
+    }
+
+    /// #187: a new window opens in the app only for the sites and the Apple and Google logins.
+    @Test(arguments: [
+        ("https://appleid.apple.com/auth/authorize?x=1", PopupPolicy.Decision.inApp),
+        ("https://accounts.google.com/o/oauth2", .inApp),
+        ("https://www.facebook.com/login", .inApp),
+        ("https://x.com/i/flow/login", .inApp),
+        ("about:blank", .inApp),
+        ("https://evil.example/x.com/login", .defaultBrowser),
+        ("http://apple.com.evil.example/", .defaultBrowser),
+        ("https://t.co/abc", .defaultBrowser),
+        ("file:///Applications/Calculator.app", .ignore),
+        ("javascript:alert(1)", .ignore),
+        ("customscheme://open", .ignore),
+    ])
+    func popupDecisions(address: String, expected: PopupPolicy.Decision) throws {
+        #expect(PopupPolicy.decision(for: try #require(URL(string: address))) == expected)
+    }
+
+    @Test func popupsAndAlertsShowTheRealHost() {
+        #expect(PopupPolicy.decision(for: nil) == .inApp)
+        #expect(PopupPolicy.title(for: URL(string: "https://appleid.apple.com/auth"), site: .x) == "appleid.apple.com – X")
+        #expect(PopupPolicy.title(for: nil, site: .threads) == "Threads")
+        #expect(PopupPolicy.alertTitle(host: "ads.example", site: .x) == "ads.example says")
+        #expect(PopupPolicy.alertTitle(host: "", site: .x) == "X")
     }
 
     @Test func userAgentNamesSafari() {
