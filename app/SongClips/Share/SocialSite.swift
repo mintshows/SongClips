@@ -2,7 +2,7 @@ import Foundation
 
 /// A social site that a clip can go to. The raw value is the `post.platform` value in the library.
 enum SocialSite: String, CaseIterable, Identifiable, Codable, Sendable {
-    case bluesky, mastodon, threads, x, facebook, instagram
+    case bluesky, mastodon, threads, x, facebook, instagram, tiktok
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum SocialSite: String, CaseIterable, Identifiable, Codable, Sendable {
         case .x: "X"
         case .facebook: "Facebook"
         case .instagram: "Instagram"
+        case .tiktok: "TikTok"
         }
     }
 
@@ -25,6 +26,7 @@ enum SocialSite: String, CaseIterable, Identifiable, Codable, Sendable {
         case .x: 280
         case .facebook: 63_206
         case .instagram: 2_200
+        case .tiktok: 4_000
         }
     }
 
@@ -37,13 +39,13 @@ enum SocialSite: String, CaseIterable, Identifiable, Codable, Sendable {
     // MARK: Character counts
 
     /// The length of the text as the site counts it.
-    /// - Bluesky, Threads, Instagram, Facebook: one for each character that you see (grapheme).
+    /// - Bluesky, Threads, Instagram, TikTok, Facebook: one for each character that you see (grapheme).
     /// - Mastodon: a link counts as 23, other text by Unicode code point.
     /// - X: a link counts as 23. Latin and most punctuation count as 1, other characters
     ///   (for example CJK and emoji) count as 2.
     func count(_ text: String) -> Int {
         switch self {
-        case .bluesky, .threads, .instagram, .facebook:
+        case .bluesky, .threads, .instagram, .tiktok, .facebook:
             return text.count
         case .mastodon:
             return Self.replacingLinks(in: text).unicodeScalars.count
@@ -84,11 +86,12 @@ enum SocialSite: String, CaseIterable, Identifiable, Codable, Sendable {
         case .x: return URL(string: "https://x.com/intent/post?text=\(query)")
         case .facebook: return URL(string: "https://www.facebook.com/")
         case .instagram: return URL(string: "https://www.instagram.com/")
+        case .tiktok: return URL(string: "https://www.tiktok.com/tiktokstudio/upload")
         }
     }
 
-    /// True when the compose page gets the text. Facebook and Instagram need Paste.
-    var fillsInText: Bool { self != .facebook && self != .instagram }
+    /// True when the compose page gets the text. Facebook, Instagram and TikTok need Paste.
+    var fillsInText: Bool { ![.facebook, .instagram, .tiktok].contains(self) }
 }
 
 /// The Mastodon server (instance) of the user, for example "mastodon.social".

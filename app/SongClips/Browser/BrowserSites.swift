@@ -3,7 +3,7 @@ import Foundation
 extension SocialSite {
     /// The sites in the Post in Browser screen. Bluesky and Mastodon get direct posting (#14, #15),
     /// so until then they open in the default browser.
-    static let builtInBrowserSites: [SocialSite] = [.x, .threads, .instagram, .facebook]
+    static let builtInBrowserSites: [SocialSite] = [.x, .threads, .instagram, .tiktok, .facebook]
 
     var usesBuiltInBrowser: Bool { Self.builtInBrowserSites.contains(self) }
 
@@ -16,6 +16,7 @@ extension SocialSite {
         case .x: URL(string: "https://x.com/home")
         case .facebook: URL(string: "https://www.facebook.com/")
         case .instagram: URL(string: "https://www.instagram.com/")
+        case .tiktok: URL(string: "https://www.tiktok.com/tiktokstudio/upload")
         }
     }
 
@@ -25,6 +26,7 @@ extension SocialSite {
         case .x: "In the new post, click the photo button under the text."
         case .threads: "In the new thread, click the photo button under the text."
         case .instagram: "Click Create (+) in the sidebar, then click Select From Computer."
+        case .tiktok: "Click Select Video, or drag the video into the upload area."
         case .facebook: "In the new post, click Photo/Video."
         case .bluesky: "In the new post, click the image button under the text."
         case .mastodon: "In the new post, click the paper clip button under the text."
@@ -35,6 +37,7 @@ extension SocialSite {
     /// - X: x.com/<name>/status/<id>
     /// - Threads: threads.com/@<name>/post/<id>
     /// - Instagram: instagram.com/p/<id> or /reel/<id>
+    /// - TikTok: tiktok.com/@<name>/video/<id>
     /// - Facebook: facebook.com/<name>/posts/<id>, /reel/<id>, /watch?v=, or permalink.php
     /// - Bluesky: bsky.app/profile/<name>/post/<id>
     /// - Mastodon: <server>/@<name>/<number>
@@ -49,6 +52,9 @@ extension SocialSite {
             return isOn("threads.com", "threads.net") && parts.count >= 3 && parts[0].hasPrefix("@") && parts[1] == "post"
         case .instagram:
             return isOn("instagram.com") && parts.count >= 2 && ["p", "reel"].contains(parts[parts.count - 2])
+        case .tiktok:
+            return isOn("tiktok.com") && parts.count == 3 && parts[0].hasPrefix("@") && parts[1] == "video"
+                && parts[2].allSatisfy(\.isNumber)
         case .facebook:
             guard isOn("facebook.com") else { return false }
             return parts.contains("posts") || parts.first == "reel" || parts.first == "permalink.php"

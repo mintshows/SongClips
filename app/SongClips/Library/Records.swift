@@ -189,7 +189,7 @@ struct Post: Codable, Sendable, Identifiable, Equatable, FetchableRecord, Mutabl
 
     var id: Int64?
     var clipId: Int64
-    /// "bluesky", "mastodon", "threads", "x", "facebook", "instagram".
+    /// "bluesky", "mastodon", "threads", "x", "facebook", "instagram", "tiktok".
     var platform: String
     var part = 1
     var status: Status

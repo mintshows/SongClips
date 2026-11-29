@@ -5,14 +5,14 @@ extension SocialSite {
     /// The site icon in the asset catalog (from Simple Icons, see THIRD_PARTY_NOTICES.md).
     var iconAssetName: String { "site-\(rawValue)" }
 
-    /// The brand color (from Simple Icons). Nil means the primary text color: X and Threads are black.
+    /// The brand color (from Simple Icons). Nil means the primary text color: X, Threads and TikTok are black.
     var brandColor: Color? {
         switch self {
         case .bluesky: Color(hex: 0x1185FE)
         case .mastodon: Color(hex: 0x6364FF)
         case .facebook: Color(hex: 0x0866FF)
         case .instagram: Color(hex: 0xFF0069)
-        case .threads, .x: nil
+        case .threads, .x, .tiktok: nil
         }
     }
 }
