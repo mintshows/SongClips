@@ -52,6 +52,8 @@ The tests use [Swift Testing](https://developer.apple.com/documentation/testing)
 | `app/SongClips/Posting` | Direct posting to Bluesky and Mastodon, and the Keychain |
 | `app/SongClips/Browser` | Post in Browser for X, Threads, Instagram, TikTok and Facebook |
 | `app/SongClipsTests` | The tests |
+| `app/SongClipsPhone` | The iPhone app (personal build, #202) |
+| `app/SongClipsPhonePython` | The Python files of the iPhone app: yt-dlp calls and the JavaScriptCore challenge solver |
 | `tools` | The scripts that get the helper tools and make a release |
 | `brand` | The app icon and wordmark (not under the MIT license, see [TRADEMARKS.md](TRADEMARKS.md)) |
 

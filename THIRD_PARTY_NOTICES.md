@@ -67,3 +67,20 @@ The `yt-dlp_macos` file contains Python and other components under their own lic
 texts are in `yt-dlp THIRD_PARTY_LICENSES.txt`, from the same yt-dlp release.
 
 The app does not bundle ffmpeg. AVFoundation cuts the audio.
+
+## iPhone app (personal build)
+
+The iPhone app (`app/SongClipsPhone`, #202) cannot run other programs, so it embeds Python and
+runs yt-dlp inside the app. `tools/fetch-ios-python.sh` downloads these parts, with fixed versions
+and SHA-256 sums, into `app/PhonePython`, which is not in git. Each package keeps its license file
+in the app, in `python/lib/python3.15/site-packages/<package>.dist-info`.
+
+| Part | Use | License |
+| --- | --- | --- |
+| [Python for iOS](https://docs.python.org/3/using/ios.html) (`Python.xcframework`) | Runs yt-dlp in the app | [PSF License](https://docs.python.org/3/license.html) |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Python package) | Finds and downloads the YouTube audio | [Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE) |
+| [yt-dlp-ejs](https://github.com/yt-dlp/ejs) | The scripts that solve the YouTube challenges | [Unlicense, with MIT and ISC parts](https://github.com/yt-dlp/ejs/blob/main/LICENSE) |
+| [certifi](https://github.com/certifi/python-certifi) | The web certificates for Python | [MPL-2.0](https://github.com/certifi/python-certifi/blob/master/LICENSE) |
+
+The Python framework also contains OpenSSL, SQLite, libffi, XZ, bzip2 and zlib, under their own
+licenses. Their texts are in the Python release.

@@ -1,0 +1,106 @@
+"""The Python side of the Song Clips iPhone app (#203).
+
+The app calls yt-dlp through its Python API, because an iPhone app cannot start the yt-dlp
+program. `run` takes the same arguments as the yt-dlp command line on the Mac, so the Swift code
+can give the same arguments on both. With -J, it returns the same JSON that the program prints.
+
+Each function takes and returns JSON text. PythonHost.c calls them.
+"""
+
+import json
+import sys
+
+import _songclips_host as host
+import yt_dlp
+from yt_dlp.utils import DownloadCancelled, DownloadError
+
+import songclips_jsc  # noqa: F401 (registers the JavaScriptCore challenge solver)
+
+_cache_folder = None
+
+
+def configure(argument: str) -> str:
+    """Sets the cache folder. Returns the versions."""
+    global _cache_folder
+    _cache_folder = json.loads(argument)['cache']
+    return json.dumps({
+        'python': sys.version.split()[0],
+        'yt_dlp': yt_dlp.version.__version__,
+        'paths': sys.path,
+    })
+
+
+class _Log:
+    """Keeps the yt-dlp messages, so that the app can show them."""
+
+    def __init__(self):
+        self.lines = []
+
+    def debug(self, message):
+        self.lines.append(message)
+
+    def info(self, message):
+        self.lines.append(message)
+
+    def warning(self, message):
+        self.lines.append(f'WARNING: {message}')
+
+    def error(self, message):
+        self.lines.append(message)
+
+
+def run(argument: str) -> str:
+    """Runs yt-dlp with command-line arguments.
+
+    The argument is {"arguments": [...], "job": N}. The result is {"json": ..., "log": [...]}.
+    With -J, "json" holds the info of the first link. Without -J, yt-dlp downloads.
+    """
+    request = json.loads(argument)
+    job = int(request.get('job', 0))
+    log = _Log()
+    try:
+        _, _, urls, options = yt_dlp.parse_options(request['arguments'])
+    except SystemExit as error:  # yt-dlp stops this way when an argument is wrong
+        raise ValueError(f'yt-dlp cannot use the arguments (code {error.code})') from None
+
+    if not urls:
+        raise ValueError('yt-dlp needs a link or a search')
+    want_json = bool(options.pop('dump_single_json', False)) | bool(options.pop('forcejson', False))
+
+    def progress(status):
+        if host.cancelled(job):
+            raise DownloadCancelled('Stopped')
+        if status.get('status') == 'downloading':
+            host.progress(job, json.dumps({
+                'done': status.get('downloaded_bytes') or 0,
+                'total': status.get('total_bytes') or status.get('total_bytes_estimate'),
+            }))
+
+    options.update({
+        'logger': log,
+        'progress_hooks': [progress],
+        'noprogress': True,
+        'js_runtimes': {},    # there are no runtime programs; songclips_jsc solves the challenges
+        'fixup': 'never',     # the fixups need ffmpeg
+        'cachedir': _cache_folder,
+    })
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            if want_json:
+                info = ydl.extract_info(urls[0], download=False)
+                result = ydl.sanitize_info(info)
+            else:
+                ydl.download(urls)
+                result = None
+    except DownloadCancelled:
+        raise
+    except DownloadError as error:
+        raise RuntimeError(_message(error, log)) from None
+    return json.dumps({'json': result, 'log': log.lines})
+
+
+def _message(error, log):
+    """The error text, with the last log lines for the details."""
+    text = str(error).removeprefix('ERROR: ')
+    details = [line for line in log.lines[-8:] if line not in str(error)]
+    return '\n'.join([text, *details]) if details else text
