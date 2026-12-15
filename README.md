@@ -77,6 +77,17 @@ xcodebuild -project SongClips.xcodeproj -scheme SongClips -destination 'platform
 
 [RELEASING.md](RELEASING.md) says how to make a release that is signed with a Developer ID and notarized.
 
+### iPhone app (personal build)
+
+The **SongClipsPhone** scheme builds an iPhone version for your own phone (#202). It is not on the App Store. An iPhone app cannot run other programs, so it embeds the official Python for iOS and runs yt-dlp inside the app. A small yt-dlp plugin solves the YouTube challenges with JavaScriptCore, in place of deno.
+
+The first build runs `tools/fetch-ios-python.sh`, which downloads Python, yt-dlp, yt-dlp-ejs and certifi (about 90 MB) into `app/PhonePython`. All versions are fixed and checked with SHA-256 sums.
+
+```sh
+cd app
+xcodebuild -project SongClips.xcodeproj -scheme SongClipsPhone -destination 'platform=iOS Simulator,name=iPhone 17' build
+```
+
 ## Contributing
 
 Bug reports and ideas are welcome in [Issues](../../issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. To report a security problem, read [SECURITY.md](SECURITY.md).

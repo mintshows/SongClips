@@ -9,3 +9,5 @@ build/
 
 # Tools that tools/fetch-helpers.sh downloads for the app bundle
 app/Helpers/
+# The Python and the packages that tools/fetch-ios-python.sh downloads for the iPhone app
+app/PhonePython/
