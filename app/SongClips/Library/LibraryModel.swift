@@ -314,6 +314,8 @@ final class LibraryModel: UndoRegistering {
     /// The clips that are being saved to Photos now.
     private(set) var savingToPhotos: Set<Int64> = []
 
+    #if os(macOS)
+    // The old clips of the Python scripts are in iCloud Drive on the Mac only.
     /// Imports the clips from iCloud Drive/SocialSongClips. The automatic import at first launch
     /// shows no message when it finds nothing.
     func importOldClips(automatic: Bool = false) async {
@@ -331,6 +333,7 @@ final class LibraryModel: UndoRegistering {
         let importer = OldClipImporter(database: database, folder: folder)
         newOldClipCount = await Task.detached { importer.newVideoFiles().count }.value
     }
+    #endif
 
     /// True when Import Old Clips can do something: no import runs now, and the folder has clips
     /// that are not in the library yet. Before the first count, the button works: the import
@@ -426,6 +429,7 @@ final class LibraryModel: UndoRegistering {
         }
     }
 
+    #if os(macOS)
     nonisolated static func importMessage(for report: OldClipImporter.Report, automatic: Bool) -> String? {
         let place = "iCloud Drive › SocialSongClips"
         var parts: [String] = []
@@ -447,4 +451,5 @@ final class LibraryModel: UndoRegistering {
         }
         return parts.joined(separator: " ")
     }
+    #endif
 }

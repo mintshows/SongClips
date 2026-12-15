@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import CoreGraphics
 
 // The look of a clip video (issue #20): the template, the background, the art size, the font,
@@ -86,16 +86,14 @@ struct ClipStyle: Codable, Equatable, Hashable, Sendable {
         }
 
         /// The bold font for the title, or the medium font for the artist.
-        func font(bold: Bool, size: CGFloat) -> NSFont {
+        func font(bold: Bool, size: CGFloat) -> PlatformFont {
             switch self {
             case .sans, .condensed:
                 let family = self == .sans ? "AvenirNext" : "AvenirNextCondensed"
-                return NSFont(name: "\(family)-\(bold ? "Bold" : "Medium")", size: size)
+                return PlatformFont(name: "\(family)-\(bold ? "Bold" : "Medium")", size: size)
                     ?? .systemFont(ofSize: size, weight: bold ? .bold : .medium)
             case .serif, .rounded:
-                let system = NSFont.systemFont(ofSize: size, weight: bold ? .bold : .medium)
-                let design: NSFontDescriptor.SystemDesign = self == .serif ? .serif : .rounded
-                return system.fontDescriptor.withDesign(design).flatMap { NSFont(descriptor: $0, size: size) } ?? system
+                return .system(size: size, weight: bold ? .bold : .medium, design: self == .serif ? .serif : .rounded)
             }
         }
     }
@@ -279,7 +277,7 @@ struct RGB: Equatable, Hashable, Sendable {
     /// How light the color looks, from 0 to 1 (BT.709 weights).
     var luma: Double { 0.2126 * red + 0.7152 * green + 0.0722 * blue }
 
-    var nsColor: NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: 1) }
+    var platformColor: PlatformColor { .srgb(red: red, green: green, blue: blue) }
     var cgColor: CGColor { CGColor(srgbRed: red, green: green, blue: blue, alpha: 1) }
 
     /// Hue, saturation and brightness, from 0 to 1.
@@ -379,8 +377,4 @@ struct ArtPalette: Equatable, Hashable, Sendable {
         return ArtPalette(base: average(baseBucket),
                           accent: RGB(hue: accent.hue, saturation: max(accent.saturation, 0.5), brightness: max(accent.brightness, 0.9)))
     }
-}
-
-extension NSImage {
-    var cgImage: CGImage? { cgImage(forProposedRect: nil, context: nil, hints: nil) }
 }

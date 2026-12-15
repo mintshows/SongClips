@@ -155,12 +155,7 @@ struct YTDLPClient: YouTubeClient {
     }
 
     private func run(_ arguments: [String]) async throws -> Data {
-        let command = try HelperTools.app.ytDLPCommand()
-        do {
-            return try await ProcessRunner.run(command.tool, command.arguments + arguments).stdout
-        } catch let failure as ProcessFailure {
-            throw EngineError(message: failure.lastLine.map(Self.plainError) ?? "yt-dlp stopped with code \(failure.status).")
-        }
+        try await YTDLP.output(arguments)
     }
 
     /// "ERROR: [youtube] abc: Video unavailable" -> "[youtube] abc: Video unavailable"

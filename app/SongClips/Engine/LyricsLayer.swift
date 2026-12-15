@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import CoreText
 
 /// Draws the lyrics of a clip at one time (issue #26). The video renderer calls it for each frame,
@@ -183,7 +183,7 @@ struct LyricsLayer: Sendable {
 
     private static let colorKey = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
 
-    private func attributes(_ font: NSFont, _ color: CGColor) -> [NSAttributedString.Key: Any] {
+    private func attributes(_ font: PlatformFont, _ color: CGColor) -> [NSAttributedString.Key: Any] {
         var alignment: CTTextAlignment = centered ? .center : .left
         let paragraph = withUnsafeBytes(of: &alignment) { bytes in
             var setting = CTParagraphStyleSetting(spec: .alignment, valueSize: MemoryLayout<CTTextAlignment>.size,

@@ -512,7 +512,7 @@ private struct Swatch: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Circle()
-                    .fill(Color(nsColor: color.nsColor))
+                    .fill(Color(platformColor: color.platformColor))
                     .frame(width: 28, height: 28)
                     .overlay(Circle().strokeBorder(Color.secondary.opacity(0.4), lineWidth: 1))
                     .padding(3)

@@ -54,12 +54,6 @@ struct PostStatusLabel: View {
     }
 }
 
-extension SitePostStatus {
-    static func notFinishedHelp(_ site: SocialSite) -> String {
-        "The app stopped before \(site.name) answered. Look on \(site.name) before you post again, so the clip does not go out two times."
-    }
-}
-
 /// A post that goes out now: a small spinner and the step.
 struct PostStepLabel: View {
     var step: String

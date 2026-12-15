@@ -1,11 +1,5 @@
 import Foundation
 
-/// An error with a message for the person who uses the app.
-struct EngineError: LocalizedError, Sendable {
-    var message: String
-    var errorDescription: String? { message }
-}
-
 struct ProcessFailure: LocalizedError, Sendable {
     var status: Int32
     var lastLine: String?

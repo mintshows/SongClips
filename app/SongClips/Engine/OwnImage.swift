@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -56,7 +56,7 @@ struct OwnImage: Codable, Hashable, Sendable {
     }
 
     /// The image from the library. Nil when the file is missing.
-    func load(supportFolder: URL = AppInfo.supportFolder) -> NSImage? {
-        NSImage(contentsOf: supportFolder.appending(path: path))
+    func load(supportFolder: URL = AppInfo.supportFolder) -> PlatformImage? {
+        PlatformImage(contentsOf: supportFolder.appending(path: path))
     }
 }

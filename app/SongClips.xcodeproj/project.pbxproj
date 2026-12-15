@@ -11,6 +11,7 @@
 		5C00000000000000000000A1 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5C00000000000000000000A2 /* Sparkle */; };
 		5C0000000000000000000201 /* Python.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000203 /* Python.xcframework */; };
 		5C0000000000000000000202 /* Python.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5C0000000000000000000203 /* Python.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		5C0000000000000000000271 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 5C0000000000000000000272 /* GRDB */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -44,9 +45,63 @@
 		5C0000000000000000000210 /* SongClipsPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SongClipsPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5C0000000000000000000270 /* Exceptions for "SongClips" folder in "SongClipsPhone" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AboutView.swift,
+				AppIcon.icon,
+				Browser/BrowserModel.swift,
+				Browser/BrowserSites.swift,
+				Browser/BrowserTab.swift,
+				Browser/BrowserView.swift,
+				Common/AppCommands.swift,
+				Common/AppServices.swift,
+				Common/AppUpdater.swift,
+				Common/ClipIntents.swift,
+				Common/ClipSharing.swift,
+				Common/DebugMenuDump.swift,
+				Common/DebugSnapshot.swift,
+				Common/DockProgress.swift,
+				Common/ErrorText.swift,
+				Common/LinksPostEditor.swift,
+				Common/PlayerView.swift,
+				Common/RenderJobsView.swift,
+				Common/RenderNotifications.swift,
+				Common/ScrollEdgeCue.swift,
+				Common/ServiceIcon.swift,
+				Common/TextArea.swift,
+				ContentView.swift,
+				Engine/HelperTools.swift,
+				Engine/ProcessRunner.swift,
+				"Engine/YTDLP+Mac.swift",
+				Library/ClipWindowView.swift,
+				Library/LibraryView.swift,
+				Library/OldClipImporter.swift,
+				Library/PostHistoryView.swift,
+				NewClip/EditorView.swift,
+				NewClip/FindView.swift,
+				NewClip/LyricLinesView.swift,
+				NewClip/LyricsSheet.swift,
+				NewClip/MakeView.swift,
+				NewClip/StyleView.swift,
+				NewClip/WaveformView.swift,
+				Posting/AccountSettings.swift,
+				SettingsView.swift,
+				Share/ShareView.swift,
+				SongClips.entitlements,
+				SongClipsApp.swift,
+			);
+			target = 5C0000000000000000000250 /* SongClipsPhone */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5C0000000000000000000020 /* SongClips */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5C0000000000000000000270 /* Exceptions for "SongClips" folder in "SongClipsPhone" target */,
+			);
 			path = SongClips;
 			sourceTree = "<group>";
 		};
@@ -84,6 +139,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5C0000000000000000000201 /* Python.xcframework in Frameworks */,
+				5C0000000000000000000271 /* GRDB in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -183,9 +239,13 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
+				5C0000000000000000000020 /* SongClips */,
 				5C0000000000000000000220 /* SongClipsPhone */,
 			);
 			name = SongClipsPhone;
+			packageProductDependencies = (
+				5C0000000000000000000272 /* GRDB */,
+			);
 			productName = SongClipsPhone;
 			productReference = 5C0000000000000000000210 /* SongClipsPhone.app */;
 			productType = "com.apple.product-type.application";
@@ -605,6 +665,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5C00000000000000000000A3 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
+		};
+		5C0000000000000000000272 /* GRDB */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5C0000000000000000000003 /* XCRemoteSwiftPackageReference "GRDB.swift" */;
+			productName = GRDB;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

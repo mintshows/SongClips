@@ -52,10 +52,19 @@ The tests use [Swift Testing](https://developer.apple.com/documentation/testing)
 | `app/SongClips/Posting` | Direct posting to Bluesky and Mastodon, and the Keychain |
 | `app/SongClips/Browser` | Post in Browser for X, Threads, Instagram, TikTok and Facebook |
 | `app/SongClipsTests` | The tests |
-| `app/SongClipsPhone` | The iPhone app (personal build, #202) |
+| `app/SongClipsPhone` | The iPhone app (personal build, #202). It also uses the shared files in `app/SongClips` |
 | `app/SongClipsPhonePython` | The Python files of the iPhone app: yt-dlp calls and the JavaScriptCore challenge solver |
 | `tools` | The scripts that get the helper tools and make a release |
 | `brand` | The app icon and wordmark (not under the MIT license, see [TRADEMARKS.md](TRADEMARKS.md)) |
+
+## Code for the Mac and the iPhone
+
+The iPhone target uses the `app/SongClips` folder too, but not the Mac-only files: the Mac views, the Browser, Sparkle, the Dock and the helper programs. Xcode keeps this list in the target membership of each file (the exceptions of the `SongClips` folder for the `SongClipsPhone` target). When you add a file to `app/SongClips`, it goes into both targets.
+
+- Use `PlatformImage`, `PlatformFont` and `PlatformColor` (`Engine/Platform.swift`) in shared code, not `NSImage`, `NSFont` and `NSColor`.
+- Put a Mac-only part of a shared file in `#if os(macOS)`.
+- Call yt-dlp through `YTDLP.output` and `YTDLP.download`. The Mac runs the yt-dlp program, and the iPhone runs yt-dlp in the embedded Python.
+- Build both schemes before a pull request: `SongClips` and `SongClipsPhone`.
 
 ## License
 
