@@ -187,6 +187,27 @@ final class ShareModel {
         }
     }
 
+    #if os(iOS)
+    /// Copies the text and returns the page that starts a new post on the site. The screen opens
+    /// it: a site with an app on the iPhone opens in its app.
+    func open(_ site: SocialSite, pasteboard: UIPasteboard = .general) -> URL? {
+        copyText(to: pasteboard)
+        let server = defaults.string(forKey: MastodonServer.key) ?? ""
+        guard let url = site.composeURL(text: postText, mastodonServer: server) else { return nil }
+        opened.insert(site)
+        message = "\(site.name) opened. The text is copied: paste it if it is not filled in."
+        return url
+    }
+
+    /// Copies the text before the share sheet shows the video. Each site then shows Mark as
+    /// Posted, because the app cannot know where the video went.
+    func shareToApps(_ sites: [SocialSite], pasteboard: UIPasteboard = .general) {
+        copyText(to: pasteboard)
+        opened.formUnion(sites)
+        message = "The text is copied. Choose the app in the share sheet, paste the text, then mark each site as posted."
+    }
+    #endif
+
     #if os(macOS)
     /// Opens each checked site that has no post yet and does not get the clip directly. When a
     /// site opens in the default browser, Finder shows the video, so you can drag it into the post.

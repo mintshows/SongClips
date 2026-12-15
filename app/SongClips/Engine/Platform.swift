@@ -32,6 +32,10 @@ extension Image {
 
 extension Color {
     init(platformColor: NSColor) { self.init(nsColor: platformColor) }
+    /// The background of a text area.
+    static var textAreaBackground: Color { Color(nsColor: .textBackgroundColor) }
+    /// The ring around a control with keyboard focus.
+    static var focusRing: Color { Color(nsColor: .keyboardFocusIndicatorColor) }
 }
 #else
 typealias PlatformImage = UIImage
@@ -66,5 +70,53 @@ extension Image {
 
 extension Color {
     init(platformColor: UIColor) { self.init(uiColor: platformColor) }
+    /// The background of a text area.
+    static var textAreaBackground: Color { Color(uiColor: .secondarySystemBackground) }
+    /// The ring around a control with keyboard focus.
+    static var focusRing: Color { .accentColor }
 }
 #endif
+
+extension View {
+    /// A checkbox: the system checkbox on the Mac, a square symbol on the iPhone.
+    @ViewBuilder func checkboxToggle() -> some View {
+        #if os(macOS)
+        toggleStyle(.checkbox)
+        #else
+        toggleStyle(SquareCheckboxStyle())
+        #endif
+    }
+}
+
+#if os(iOS)
+/// iOS has no checkbox style. A switch is too wide for a grid of short labels.
+struct SquareCheckboxStyle: ToggleStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(configuration.isOn && isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .imageScale(.large)
+                configuration.label
+                    .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
+            }
+        }
+        .buttonStyle(.borderless)
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+#endif
+
+/// Puts the text on the pasteboard.
+func copy(_ text: String) {
+    #if os(macOS)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+    #else
+    UIPasteboard.general.string = text
+    #endif
+}

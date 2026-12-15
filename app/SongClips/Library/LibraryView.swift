@@ -497,11 +497,6 @@ private struct MultipleClipsMenu: View {
     }
 }
 
-func copy(_ text: String) {
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(text, forType: .string)
-}
-
 /// The cover image of a clip, or the iTunes artwork, or a placeholder.
 struct ClipCover: View {
     var summary: ClipSummary
