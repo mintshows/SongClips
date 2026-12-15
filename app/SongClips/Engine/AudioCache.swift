@@ -14,7 +14,6 @@ enum AudioCache {
         let target = AppInfo.fileURL(forLibraryPath: libraryPath(forVideo: videoID))
         if FileManager.default.fileExists(atPath: target.path) { return target }
 
-        let command = try HelperTools.app.ytDLPCommand()
         let folder = target.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let partial = folder.appending(path: "download-\(UUID().uuidString)")
@@ -23,14 +22,9 @@ enum AudioCache {
 
         do {
             // Only AAC (m4a), because AVFoundation reads it and the app has no ffmpeg.
-            _ = try await ProcessRunner.run(
-                command.tool, command.arguments + downloadArguments(url: url, into: partial),
-                mergeOutput: true
-            ) { line in
-                if let value = downloadProgress(in: line) { onProgress?(value) }
-            }
-        } catch let failure as ProcessFailure {
-            throw EngineError(message: downloadError(failure.localizedDescription))
+            try await YTDLP.download(downloadArguments(url: url, into: partial), progress: onProgress)
+        } catch let failure as EngineError {
+            throw EngineError(message: downloadError(failure.message))
         }
 
         guard let downloaded = try FileManager.default.contentsOfDirectory(at: partial, includingPropertiesForKeys: nil)

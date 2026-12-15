@@ -32,15 +32,19 @@ struct StartField: View {
                 if !focused { apply() }
             }
             .onSubmit { apply() }
+            #if os(macOS)
             .onExitCommand {
                 text = formatTenths(start)
                 isFocused = false
             }
+            #endif
     }
 
     private func apply() {
         let typed = parseTimestamp(text)
+        #if os(macOS)
         if typed == nil { NSSound.beep() }
+        #endif
         // Show the current start now. When the model changes it (it can clamp the time),
         // onChange(of: start) shows the new value.
         text = formatTenths(start)

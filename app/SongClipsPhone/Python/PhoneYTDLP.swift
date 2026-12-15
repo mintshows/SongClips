@@ -15,9 +15,9 @@ enum PhoneYTDLP {
         }
     }
 
-    /// Like `yt-dlp -J <arguments>`: the info JSON of the first link, and the log.
+    /// Like `yt-dlp <arguments>` with -J in the arguments: the info JSON of the first link, and the log.
     static func json(_ arguments: [String]) async throws -> (json: Data, log: [String]) {
-        let text = try await run(["-J"] + arguments, progress: nil)
+        let text = try await run(arguments, progress: nil)
         let object = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] ?? [:]
         let info = try JSONSerialization.data(withJSONObject: object["json"] ?? [String: Any]())
         return (info, object["log"] as? [String] ?? [])

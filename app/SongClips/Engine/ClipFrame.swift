@@ -1,4 +1,3 @@
-import AppKit
 import CoreText
 import SwiftUI
 
@@ -9,17 +8,17 @@ import SwiftUI
 /// What the frame shows: the album art, the image of the user, the artist and the song title.
 /// The colors of the images are read one time, here.
 struct ClipContent {
-    var art: NSImage?
+    var art: PlatformImage?
     var artist: String
     var title: String
     var palette: ArtPalette
     /// The image file of the user (`ClipStyle.ownImage`), when the style has one.
-    var ownImage: NSImage?
+    var ownImage: PlatformImage?
     var ownPalette: ArtPalette?
     /// The lyric lines of the clip, with times from the start of the clip (issue #26).
     var lyrics: [TimedLyric]
 
-    init(art: NSImage?, artist: String, title: String, ownImage: NSImage? = nil, lyrics: [TimedLyric] = []) {
+    init(art: PlatformImage?, artist: String, title: String, ownImage: PlatformImage? = nil, lyrics: [TimedLyric] = []) {
         self.art = art
         self.artist = artist
         self.title = title
@@ -30,7 +29,7 @@ struct ClipContent {
     }
 
     /// The image in the art place: the image of the user when the style uses it as the cover.
-    func cover(for style: ClipStyle) -> NSImage? {
+    func cover(for style: ClipStyle) -> PlatformImage? {
         style.usesOwnCover ? ownImage ?? art : art
     }
 
@@ -235,7 +234,7 @@ struct ClipFrameView: View {
             if parts == .all && style.progressBar {
                 let bar = geometry.bar
                 Rectangle()
-                    .fill(Color(nsColor: style.highlight.color(in: content.palette(for: style)).nsColor))
+                    .fill(Color(platformColor: style.highlight.color(in: content.palette(for: style)).platformColor))
                     .frame(width: bar.width * min(max(progress, 0), 1), height: bar.height)
                     .offset(x: bar.minX, y: bar.minY)
             }
@@ -335,10 +334,10 @@ struct ClipFrameView: View {
                 .blur(radius: 60, opaque: true)
                 .overlay(Color.black.opacity(0.45))
         case .solid:
-            Color(nsColor: palette.solid.nsColor)
+            Color(platformColor: palette.solid.platformColor)
                 .frame(width: geometry.width, height: geometry.height)
         case .gradient:
-            LinearGradient(colors: palette.gradient.map { Color(nsColor: $0.nsColor) },
+            LinearGradient(colors: palette.gradient.map { Color(platformColor: $0.platformColor) },
                            startPoint: UnitPoint(x: 0.37, y: 0), endPoint: UnitPoint(x: 0.63, y: 1))
                 .frame(width: geometry.width, height: geometry.height)
         }
@@ -347,11 +346,11 @@ struct ClipFrameView: View {
 
 /// The art as a square from the center of the image. Without art, a dark gray square.
 struct ClipArt: View {
-    var art: NSImage?
+    var art: PlatformImage?
 
     var body: some View {
         if let art {
-            Image(nsImage: art)
+            Image(platformImage: art)
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fill)
@@ -363,7 +362,7 @@ struct ClipArt: View {
 
 /// A black record with grooves. The album art is its label.
 struct VinylDisc: View {
-    var art: NSImage?
+    var art: PlatformImage?
     var size: CGFloat
 
     var body: some View {
@@ -415,13 +414,13 @@ struct FittedText: Equatable {
     enum Face {
         case title, artist
 
-        func font(size: CGFloat, in choice: ClipStyle.FontChoice = .sans) -> NSFont {
+        func font(size: CGFloat, in choice: ClipStyle.FontChoice = .sans) -> PlatformFont {
             choice.font(bold: self == .title, size: size)
         }
     }
 
     var text: String
-    var font: NSFont
+    var font: PlatformFont
 
     static let minimumSize: CGFloat = 28
 
@@ -431,7 +430,7 @@ struct FittedText: Equatable {
         return CTLineGetBoundsWithOptions(line, .useGlyphPathBounds).maxY
     }
 
-    static func width(_ text: String, _ font: NSFont) -> CGFloat {
+    static func width(_ text: String, _ font: PlatformFont) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: font]).width
     }
 

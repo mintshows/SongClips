@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import AuthenticationServices
 import Foundation
 
@@ -126,8 +126,20 @@ enum MastodonLogin {
     nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         // The session asks on the main thread. If it asks on another thread, the window is
         // found on the main thread, so the app does not stop.
-        let anchor = { MainActor.assumeIsolated { NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible } ?? NSWindow() } }
+        let anchor = { MainActor.assumeIsolated { Self.window() } }
         return Thread.isMainThread ? anchor() : DispatchQueue.main.sync(execute: anchor)
+    }
+
+    /// The window that shows the login sheet.
+    private static func window() -> ASPresentationAnchor {
+        #if os(macOS)
+        NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible } ?? NSWindow()
+        #else
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap(\.windows)
+        if let window = windows.first(where: \.isKeyWindow) ?? windows.first { return window }
+        return scenes.first.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: .zero)
+        #endif
     }
 
     /// True when the person closed the login page.

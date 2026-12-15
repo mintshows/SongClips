@@ -145,9 +145,13 @@ final class RenderQueue {
     /// The queue of the app: the engine makes the clips, the Dock shows the progress, and a
     /// notification tells when a clip is done.
     static func app(database: AppDatabase) -> RenderQueue {
+        #if os(macOS)
         RenderQueue(runner: { job, update in try await engineRun(job, database: database, update: update) },
                     showProgress: DockProgress.show,
                     finished: RenderNotifications.send)
+        #else
+        RenderQueue(runner: { job, update in try await engineRun(job, database: database, update: update) })
+        #endif
     }
 
     var activeJobs: [RenderJob] { jobs.filter(\.isActive) }

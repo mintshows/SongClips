@@ -1,6 +1,6 @@
-import AppKit
 import Foundation
 import Observation
+import SwiftUI
 
 /// The state of the Share screen for one clip.
 @Observable @MainActor
@@ -122,8 +122,9 @@ final class ShareModel {
 
     // MARK: Browser
 
-    var videoURL: URL? { summary.flatMap(ClipSharing.videoURL(of:)) }
+    var videoURL: URL? { summary?.render(.video).map { AppInfo.fileURL(forLibraryPath: $0.path) } }
 
+    #if os(macOS)
     /// Copies the text, then opens the page that starts a new post. X, Threads, Instagram and
     /// Facebook open in the Post in Browser screen when `inApp` is given, the other sites in the
     /// default browser.
@@ -144,6 +145,7 @@ final class ShareModel {
             ? "\(site.name) opened with the text filled in. Drag the video into the post."
             : "\(site.name) opened. The text is copied: paste it, then drag the video into the post."
     }
+    #endif
 
     /// What the main button does with the checked sites.
     var scope: PostScope {
@@ -185,6 +187,7 @@ final class ShareModel {
         }
     }
 
+    #if os(macOS)
     /// Opens each checked site that has no post yet and does not get the clip directly. When a
     /// site opens in the default browser, Finder shows the video, so you can drag it into the post.
     func openSelected(inApp: OpenBrowserTabAction? = nil, pasteboard: NSPasteboard = .general) {
@@ -200,17 +203,20 @@ final class ShareModel {
             message = "\(sites.count) sites opened. The text is copied. Add the video to each post, then mark each one as posted."
         }
     }
+    #endif
 
     // MARK: Direct posting
 
     var isPosting: Bool { !working.isEmpty }
 
+    #if os(macOS)
     /// The main button: opens each checked browser site, then posts to each checked direct site.
     /// A checked site with a post already is left out.
     func postToCheckedSites(inApp: OpenBrowserTabAction? = nil, pasteboard: NSPasteboard = .general) async {
         openSelected(inApp: inApp, pasteboard: pasteboard)
         await postSelected()
     }
+    #endif
 
     /// Posts the clip to each checked site that gets it directly and has no post yet.
     /// The sites post at the same time. A site with a text that is too long is left out.
@@ -261,10 +267,16 @@ final class ShareModel {
         if let fresh = try? database.clipSummary(id: clipId) { summary = fresh }
     }
 
+    #if os(macOS)
     func copyText(to pasteboard: NSPasteboard = .general) {
         pasteboard.clearContents()
         pasteboard.setString(postText, forType: .string)
     }
+    #else
+    func copyText(to pasteboard: UIPasteboard = .general) {
+        pasteboard.string = postText
+    }
+    #endif
 
     // MARK: Post status
 

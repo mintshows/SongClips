@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import Foundation
 
 /// The video shapes the app can make (issue #20 adds 4:5 and 16:9).
@@ -152,7 +152,7 @@ extension EngineAPI {
     }
 
     @MainActor private static func scene(cover: URL?, request: MakeClipRequest) throws -> ClipRenderer.Scene {
-        let art = cover.flatMap { NSImage(contentsOf: $0) }
+        let art = cover.flatMap { PlatformImage(contentsOf: $0) }
         // A missing image file of the user gives the album art and the blurred background.
         let content = ClipContent(art: art, artist: request.song.artist, title: request.song.title,
                                   ownImage: request.style.ownImage?.load(), lyrics: request.lyrics)
