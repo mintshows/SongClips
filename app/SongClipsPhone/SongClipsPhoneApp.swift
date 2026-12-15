@@ -64,6 +64,10 @@ struct PhoneRootView: View {
                 SettingsScreen()
             }
         }
+        .environment(\.appDatabase, database)
+        .environment(\.postingCenter, posting)
+        .environment(\.renderQueue, renders)
+        .environment(\.openAccountSettings) { tab = .settings }
         #if DEBUG
         // Test hook: -SCTab library|settings opens that tab at launch.
         .onAppear {

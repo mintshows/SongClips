@@ -172,7 +172,9 @@ struct ClipScreen: View {
 
     @State private var player: AVPlayer?
     @State private var confirmsDelete = false
+    @State private var sharesClip = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appDatabase) private var database
 
     private var summary: ClipSummary? { model.summaries.first { $0.clip.id == clipId } }
 
@@ -187,6 +189,13 @@ struct ClipScreen: View {
                             .frame(maxWidth: .infinity)
                             .listRowInsets(EdgeInsets())
                     }
+                }
+                Section {
+                    PostSongClipButton { sharesClip = true }
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                }
+                Section("Posts") {
+                    PostHistoryList(summary: summary, library: model) { sharesClip = true }
                 }
                 Section {
                     LabeledContent("Song", value: summary.song.title)
@@ -226,6 +235,17 @@ struct ClipScreen: View {
             }
             .task(id: clipId) {
                 if let video = videoURL(summary) { player = AVPlayer(url: video) }
+                #if DEBUG
+                // Test hook: -SCShare YES opens the Share screen of the clip.
+                if UserDefaults.standard.bool(forKey: "SCShare") { sharesClip = true }
+                #endif
+            }
+            .sheet(isPresented: $sharesClip) {
+                if let database {
+                    NavigationStack {
+                        ShareScreen(clipId: clipId, database: database, posting: model.posting)
+                    }
+                }
             }
             .onDisappear { player?.pause() }
         } else {

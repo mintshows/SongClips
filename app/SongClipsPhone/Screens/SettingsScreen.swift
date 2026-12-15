@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Settings tab of the iPhone (#207). Phase 5 adds the accounts, Photos and the yt-dlp update.
+/// The Settings tab of the iPhone (#207). It has the Bluesky and Mastodon logins (#209). Phase 5 adds Photos and the yt-dlp update.
 struct SettingsScreen: View {
     @State private var engine = "Starting…"
 
@@ -11,6 +11,8 @@ struct SettingsScreen: View {
                     LabeledContent("App", value: AppInfo.name)
                     LabeledContent("Version", value: AppInfo.versionText)
                 }
+                BlueskyAccountSection()
+                MastodonAccountSection()
                 Section {
                     LabeledContent("YouTube engine", value: engine)
                 } header: {

@@ -1,11 +1,6 @@
 import AppKit
 import SwiftUI
 
-extension EnvironmentValues {
-    /// The one render queue of the app (issue #69).
-    @Entry var renderQueue: RenderQueue? = nil
-}
-
 /// The toolbar button for the render jobs, as the downloads button of Safari. It shows when
 /// the queue has a job, with a ring for the progress. The popover lists the jobs.
 struct RenderJobsButton: View {

@@ -94,7 +94,11 @@ private struct PostHistoryRow: View {
     var library: LibraryModel?
     var onOpenShare: () -> Void
 
+    #if os(macOS)
     @Environment(\.openSettings) private var openSettings
+    #else
+    @Environment(\.openAccountSettings) private var openSettings
+    #endif
     // A login or logout in Settings changes these, so the row shows the new actions.
     @AppStorage(BlueskyLogin.handleKey) private var blueskyHandle = ""
     @AppStorage(MastodonLogin.accountKey) private var mastodonAccount = ""

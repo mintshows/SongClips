@@ -39,7 +39,7 @@ struct LinksPostEditor: View {
                             Text(service.label)
                         }
                     }
-                    .toggleStyle(.checkbox)
+                    .checkboxToggle()
                     .disabled(!available)
                     .help(help(for: service))
                 }
@@ -49,7 +49,7 @@ struct LinksPostEditor: View {
                 .frame(minHeight: 130)
                 .scrollContentBackground(.hidden)
                 .padding(6)
-                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                .background(Color.textAreaBackground, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
                 .accessibilityLabel("Links post")
             HStack {
