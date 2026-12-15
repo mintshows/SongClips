@@ -72,6 +72,7 @@ struct WaveformView: View {
                 }
             }
             .contentShape(Rectangle())
+            #if os(macOS)
             // An open hand over the clip window, a closed hand while it moves.
             .pointerStyle(dragOffset != nil ? .grabActive : overWindow ? .grabIdle : nil)
             .onContinuousHover { phase in
@@ -82,6 +83,7 @@ struct WaveformView: View {
                     overWindow = false
                 }
             }
+            #endif
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in

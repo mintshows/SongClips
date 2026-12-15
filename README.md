@@ -79,7 +79,7 @@ xcodebuild -project SongClips.xcodeproj -scheme SongClips -destination 'platform
 
 ### iPhone app (personal build)
 
-The **SongClipsPhone** scheme builds an iPhone version for your own phone (#202). It is not on the App Store. An iPhone app cannot run other programs, so it embeds the official Python for iOS and runs yt-dlp inside the app. A small yt-dlp plugin solves the YouTube challenges with JavaScriptCore, in place of deno.
+The **SongClipsPhone** scheme builds an iPhone version for your own phone (#202). It finds a song, downloads its audio, makes the clip with the same engine as the Mac app, and keeps it in its own library. It is not on the App Store. An iPhone app cannot run other programs, so it embeds the official Python for iOS and runs yt-dlp inside the app. A small yt-dlp plugin solves the YouTube challenges with JavaScriptCore, in place of deno.
 
 The first build runs `tools/fetch-ios-python.sh`, which downloads Python, yt-dlp, yt-dlp-ejs and certifi (about 90 MB) into `app/PhonePython`. All versions are fixed and checked with SHA-256 sums.
 

@@ -85,7 +85,6 @@
 				NewClip/LyricsSheet.swift,
 				NewClip/MakeView.swift,
 				NewClip/StyleView.swift,
-				NewClip/WaveformView.swift,
 				Posting/AccountSettings.swift,
 				SettingsView.swift,
 				Share/ShareView.swift,
