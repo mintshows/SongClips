@@ -32,6 +32,8 @@ extension Image {
 
 extension Color {
     init(platformColor: NSColor) { self.init(nsColor: platformColor) }
+    /// The secondary label color at full strength, with no vibrancy.
+    static var secondaryLabel: Color { Color(nsColor: .secondaryLabelColor) }
     /// The background of a text area.
     static var textAreaBackground: Color { Color(nsColor: .textBackgroundColor) }
     /// The ring around a control with keyboard focus.
@@ -70,6 +72,8 @@ extension Image {
 
 extension Color {
     init(platformColor: UIColor) { self.init(uiColor: platformColor) }
+    /// The secondary label color at full strength, with no vibrancy.
+    static var secondaryLabel: Color { Color(uiColor: .secondaryLabel) }
     /// The background of a text area.
     static var textAreaBackground: Color { Color(uiColor: .secondarySystemBackground) }
     /// The ring around a control with keyboard focus.

@@ -246,7 +246,7 @@ struct LyricLinesView: View {
                 Text(formatTenths(line.start))
                     .font(.callout)
                     .monospacedDigit()
-                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    .foregroundStyle(Color.secondaryLabel)
                     .frame(width: 52, alignment: .trailing)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(line.text)
@@ -255,7 +255,7 @@ struct LyricLinesView: View {
                     if let note {
                         Text(note)
                             .font(.caption)
-                            .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                            .foregroundStyle(Color.secondaryLabel)
                     }
                 }
                 Spacer(minLength: 0)
