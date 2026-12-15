@@ -7,6 +7,8 @@ struct EditorScreen: View {
     let queue: RenderQueue
     var onMade: () -> Void
 
+    @State private var editsLyrics = false
+
     private var clip: ClipModel { session.clip }
 
     var body: some View {
@@ -64,15 +66,14 @@ struct EditorScreen: View {
                 }
                 .tint(.primary)
 
-                HStack {
-                    Image(systemName: "text.quote").foregroundStyle(.secondary)
-                    Text(session.lyrics.summary).font(.callout).foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 4)
+                lyricsSection
             }
             .padding()
         }
+        #if DEBUG
+        // Test hook: -SCEditorBottom YES shows the end of the editor, with the lyric lane.
+        .defaultScrollAnchor(UserDefaults.standard.bool(forKey: "SCEditorBottom") ? .bottom : .top)
+        #endif
         .safeAreaInset(edge: .bottom) {
             Button {
                 session.make(in: queue)
@@ -99,6 +100,67 @@ struct EditorScreen: View {
             session.previewArt = UIImage(data: data)
         }
         .onDisappear { clip.stop() }
+        .sheet(isPresented: $editsLyrics) {
+            if let song = clip.song {
+                NavigationStack {
+                    LyricsScreen(model: session.lyrics, song: song, seconds: clip.source?.durationSeconds,
+                                 clip: session.isReady
+                                     ? .init(start: clip.start, end: clip.end, offset: clip.lyricsOffset, songEnd: clip.duration)
+                                     : nil)
+                }
+            }
+        }
+        #if DEBUG
+        // Test hook: -SCAutoLyrics YES opens the lyrics editor when the audio is ready.
+        .onChange(of: session.isReady) { _, ready in
+            if ready, UserDefaults.standard.bool(forKey: "SCAutoLyrics") { editsLyrics = true }
+        }
+        #endif
+    }
+
+    /// The lyric lane: tap a line to start the clip there. The timing moves all lines when the
+    /// video has a longer or shorter intro than the album.
+    private var lyricsSection: some View {
+        let lyrics = session.lyrics
+        let isSynced = lyrics.lyrics?.isSynced == true
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Lyrics").font(.headline)
+                Spacer()
+                Button(LyricLinesView.editTitle(lyrics.lyrics)) { editsLyrics = true }
+                    .buttonStyle(.bordered)
+                    .disabled(clip.song == nil || lyrics.phase == .searching || lyrics.phase == .idle)
+            }
+            if isSynced && clip.phase == .ready {
+                HStack(spacing: 8) {
+                    Button("Earlier", systemImage: "chevron.left") { clip.nudgeLyrics(by: -ClipModel.lyricsStep) }
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel("Lyrics earlier")
+                    Text(LyricLinesView.offsetLabel(clip.lyricsOffset))
+                        .font(.callout.monospacedDigit())
+                        .frame(minWidth: 92)
+                        .accessibilityLabel("Lyrics timing")
+                    Button("Later", systemImage: "chevron.right") { clip.nudgeLyrics(by: ClipModel.lyricsStep) }
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel("Lyrics later")
+                    if clip.lyricsOffset != 0 {
+                        Button("Reset") { clip.setLyricsOffset(0) }
+                    }
+                    Spacer()
+                    Text("Tap a line to start there").font(.caption).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.bordered)
+            }
+            LyricLinesView(lyrics: lyrics, offset: clip.lyricsOffset, start: clip.start, end: clip.end,
+                           songEnd: clip.duration, playhead: clip.isPlaying ? clip.playhead : nil,
+                           onSelect: { clip.startAtLyric($0.start) },
+                           onNudge: { clip.nudgeLyrics(by: $0) },
+                           onResetTiming: { clip.setLyricsOffset(0) },
+                           onEdit: { editsLyrics = true },
+                           showsHeader: false)
+                .frame(height: 260)
+            Text(lyrics.summary).font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private var previewHeight: CGFloat {

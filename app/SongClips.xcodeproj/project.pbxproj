@@ -76,7 +76,6 @@
 				Library/OldClipImporter.swift,
 				NewClip/EditorView.swift,
 				NewClip/FindView.swift,
-				NewClip/LyricLinesView.swift,
 				NewClip/LyricsSheet.swift,
 				NewClip/MakeView.swift,
 				NewClip/StyleView.swift,
