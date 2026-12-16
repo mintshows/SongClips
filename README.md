@@ -90,6 +90,8 @@ cd app
 xcodebuild -project SongClips.xcodeproj -scheme SongClipsPhone -destination 'platform=iOS Simulator,name=iPhone 17' build
 ```
 
+To install it on your own iPhone, run `sh tools/install-phone.sh`. The script builds with your developer team, installs the app and opens it. The help at the top of the script lists the one-time setup: an Xcode account, Developer Mode on the iPhone, and one cable connection. With a paid team, the install lasts one year.
+
 ## Contributing
 
 Bug reports and ideas are welcome in [Issues](../../issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. To report a security problem, read [SECURITY.md](SECURITY.md).
