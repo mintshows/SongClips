@@ -83,6 +83,8 @@ The **SongClipsPhone** scheme builds an iPhone version for your own phone (#202)
 
 The first build runs `tools/fetch-ios-python.sh`, which downloads Python, yt-dlp, yt-dlp-ejs and certifi (about 90 MB) into `app/PhonePython`. All versions are fixed and checked with SHA-256 sums.
 
+The iPhone app has the main features of the Mac app: the editor with the lyric lane, the lyrics editor, the looks and templates, your own photo, the Library, and posting. Bluesky and Mastodon post directly. For the other sites, the app copies the text and opens the share sheet with the video. Settings › YouTube Engine can get a newer yt-dlp from PyPI. The download is checked with its SHA-256 sum from PyPI. The update loads at the next start of the app. If it does not load, the app uses the yt-dlp that it came with.
+
 ```sh
 cd app
 xcodebuild -project SongClips.xcodeproj -scheme SongClipsPhone -destination 'platform=iOS Simulator,name=iPhone 17' build

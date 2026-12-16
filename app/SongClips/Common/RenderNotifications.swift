@@ -1,11 +1,6 @@
 import AppKit
 import UserNotifications
 
-extension Notification.Name {
-    /// Opens a clip in the Library. The object is the clip ID (Int64).
-    static let showClipInLibrary = Notification.Name("SongClips.showClipInLibrary")
-}
-
 /// Tells the user that a clip is done or failed when the app is not in front (issue #69).
 /// A click on the notification opens the clip in the Library.
 @MainActor

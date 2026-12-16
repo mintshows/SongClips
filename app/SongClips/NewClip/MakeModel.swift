@@ -63,9 +63,7 @@ final class MakeModel: UndoRegistering {
     func make(in queue: RenderQueue) -> RenderJob {
         if remembersStyle { ClipStyleDefaults.save(style) }
         removeUndoActions()
-        #if os(macOS)
         RenderNotifications.requestPermission()
-        #endif
         return queue.start(draft: draft, style: style, lyrics: lyricLines,
                            artworkURL: song?.artworkURL.flatMap(URL.init(string:)))
     }

@@ -8,8 +8,9 @@ struct LibraryScreen: View {
     let posting: PostingCenter
     let queue: RenderQueue
 
+    /// The clip to show, for example after a tap on a notification.
+    @Binding var openClip: Int64?
     @State private var model: LibraryModel?
-    @State private var openClip: Int64?
 
     var body: some View {
         NavigationStack {
@@ -21,16 +22,14 @@ struct LibraryScreen: View {
                 }
             }
             .navigationTitle("Library")
-            #if DEBUG
-            // Test hook: -SCOpenClip <id> opens that clip at launch.
             .navigationDestination(item: $openClip) { id in
                 if let model { ClipScreen(clipId: id, model: model) }
             }
-            #endif
         }
         .task {
             if model == nil { model = LibraryModel(database: database, posting: posting) }
             #if DEBUG
+            // Test hook: -SCOpenClip <id> opens that clip at launch.
             let id = Int64(UserDefaults.standard.integer(forKey: "SCOpenClip"))
             if id > 0 { openClip = id }
             #endif

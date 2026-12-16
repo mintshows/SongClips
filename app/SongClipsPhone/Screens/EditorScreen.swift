@@ -99,6 +99,10 @@ struct EditorScreen: View {
                   let (data, _) = try? await URLSession.shared.data(from: url) else { return }
             session.previewArt = UIImage(data: data)
         }
+        .task(id: session.look.style.ownImage?.path) {
+            guard let own = session.look.style.ownImage else { session.ownImage = nil; return }
+            session.ownImage = (own.path, own.load())
+        }
         .onDisappear { clip.stop() }
         .sheet(isPresented: $editsLyrics) {
             if let song = clip.song {

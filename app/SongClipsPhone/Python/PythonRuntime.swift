@@ -10,7 +10,15 @@ final class PythonRuntime: @unchecked Sendable {
     struct Versions: Decodable, Sendable {
         var python: String
         var ytDLP: String
-        enum CodingKeys: String, CodingKey { case python, ytDLP = "yt_dlp" }
+        /// True when yt-dlp comes from the update in Settings, not from the app.
+        var updated: Bool?
+        /// Why the update did not load. The app then uses its own yt-dlp.
+        var updateError: String?
+        enum CodingKeys: String, CodingKey {
+            case python, updated
+            case ytDLP = "yt_dlp"
+            case updateError = "update_error"
+        }
     }
 
     struct PythonError: LocalizedError {
@@ -34,6 +42,8 @@ final class PythonRuntime: @unchecked Sendable {
         if let versions { return versions }
         guard let resources = Bundle.main.resourceURL else { throw PythonError(message: "No app resources") }
         sc_python_set_callbacks(hostEvalJavaScript, hostProgress, hostCancelled)
+        // songclips_phone.py loads a yt-dlp update from this folder, when there is one.
+        setenv("SONGCLIPS_YTDLP_UPDATE", PhoneYTDLP.updateFolder.path, 1)
         var error: UnsafeMutablePointer<CChar>?
         let home = resources.appending(path: "python").path
         let app = resources.appending(path: "app").path

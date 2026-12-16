@@ -1,5 +1,10 @@
 import SwiftUI
 
+extension Notification.Name {
+    /// Opens a clip in the Library. The object is the clip ID (Int64).
+    static let showClipInLibrary = Notification.Name("SongClips.showClipInLibrary")
+}
+
 /// The shared objects of the app in the SwiftUI environment, for the Mac and the iPhone.
 extension EnvironmentValues {
     @Entry var appDatabase: AppDatabase? = nil
