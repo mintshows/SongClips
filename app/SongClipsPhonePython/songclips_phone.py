@@ -7,11 +7,43 @@ can give the same arguments on both. With -J, it returns the same JSON that the 
 Each function takes and returns JSON text. PythonHost.c calls them.
 """
 
+import hashlib
 import json
+import os
+import re
+import shutil
+import ssl
 import sys
+import urllib.request
+import zipfile
 
 import _songclips_host as host
-import yt_dlp
+
+# The folder of a yt-dlp update from Settings (#213). The app sets it before Python starts.
+_update_folder = os.environ.get('SONGCLIPS_YTDLP_UPDATE')
+_update_error = None
+
+
+def _load_update():
+    """Puts the update first on the path. When it does not import, the app uses its own yt-dlp."""
+    global _update_error
+    if not _update_folder or not os.path.isdir(_update_folder):
+        return
+    sys.path.insert(0, _update_folder)
+    try:
+        import yt_dlp  # noqa: F401
+        import yt_dlp_ejs  # noqa: F401
+    except Exception as error:  # a bad update must not stop the app
+        _update_error = f'{type(error).__name__}: {error}'
+        sys.path.remove(_update_folder)
+        for name in list(sys.modules):
+            if name.split('.')[0] in ('yt_dlp', 'yt_dlp_ejs'):
+                del sys.modules[name]
+
+
+_load_update()
+
+import yt_dlp  # noqa: E402
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
 import songclips_jsc  # noqa: F401 (registers the JavaScriptCore challenge solver)
@@ -26,8 +58,84 @@ def configure(argument: str) -> str:
     return json.dumps({
         'python': sys.version.split()[0],
         'yt_dlp': yt_dlp.version.__version__,
+        'updated': bool(_update_folder) and os.path.abspath(yt_dlp.__file__).startswith(os.path.abspath(_update_folder)),
+        'update_error': _update_error,
         'paths': sys.path,
     })
+
+
+# MARK: Update
+
+
+def _get(url: str) -> bytes:
+    import certifi
+    context = ssl.create_default_context(cafile=certifi.where())
+    request = urllib.request.Request(url, headers={'User-Agent': 'SongClips'})
+    with urllib.request.urlopen(request, context=context, timeout=60) as response:
+        return response.read()
+
+
+def _version_key(text: str):
+    return tuple(int(part) for part in re.findall(r'\d+', text))
+
+
+def _wheel(info: dict) -> dict:
+    """The pure-Python wheel of a PyPI release."""
+    for file in info['urls']:
+        if file['packagetype'] == 'bdist_wheel' and file['filename'].endswith('-py3-none-any.whl'):
+            return file
+    raise RuntimeError(f"PyPI has no wheel for {info['info']['name']} {info['info']['version']}")
+
+
+def _install(file: dict, target: str):
+    data = _get(file['url'])
+    if hashlib.sha256(data).hexdigest() != file['digests']['sha256']:
+        raise RuntimeError(f"The download of {file['filename']} has the wrong checksum")
+    path = os.path.join(target, file['filename'])
+    with open(path, 'wb') as out:
+        out.write(data)
+    with zipfile.ZipFile(path) as wheel:
+        wheel.extractall(target)
+    os.remove(path)
+
+
+def update_ytdlp(argument: str) -> str:
+    """Gets the newest yt-dlp from PyPI, with the yt-dlp-ejs version that it needs.
+
+    The argument is {"folder": path, "force": bool}. The update is used after the next start
+    of the app, because Python cannot load yt-dlp again.
+    """
+    request = json.loads(argument)
+    folder = request['folder']
+    current = yt_dlp.version.__version__
+    release = json.loads(_get('https://pypi.org/pypi/yt-dlp/json'))
+    newest = release['info']['version']
+    if _version_key(newest) <= _version_key(current) and not request.get('force'):
+        return json.dumps({'status': 'current', 'version': current})
+
+    wheels = [_wheel(release)]
+    for requirement in release['info'].get('requires_dist') or []:
+        match = re.match(r'^yt-dlp-ejs\s*==\s*([\w.]+)', requirement)
+        if match:
+            ejs = json.loads(_get(f'https://pypi.org/pypi/yt-dlp-ejs/{match.group(1)}/json'))
+            wheels.append(_wheel(ejs))
+            break
+
+    new = folder + '.new'
+    shutil.rmtree(new, ignore_errors=True)
+    os.makedirs(new)
+    try:
+        for file in wheels:
+            _install(file, new)
+        if not os.path.isdir(os.path.join(new, 'yt_dlp')):
+            raise RuntimeError('The yt-dlp wheel has no yt_dlp package')
+        shutil.rmtree(folder, ignore_errors=True)
+        os.rename(new, folder)
+    except Exception:
+        shutil.rmtree(new, ignore_errors=True)
+        raise
+    return json.dumps({'status': 'updated', 'version': newest,
+                       'files': [file['filename'] for file in wheels]})
 
 
 class _Log:

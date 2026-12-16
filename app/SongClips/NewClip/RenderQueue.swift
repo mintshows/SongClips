@@ -150,7 +150,13 @@ final class RenderQueue {
                     showProgress: DockProgress.show,
                     finished: RenderNotifications.send)
         #else
-        RenderQueue(runner: { job, update in try await engineRun(job, database: database, update: update) })
+        // The iPhone keeps a clip that renders going for a short time after you leave the app.
+        RenderQueue(runner: { job, update in
+                        try await BackgroundRender.keepRunning(job.title) {
+                            try await engineRun(job, database: database, update: update)
+                        }
+                    },
+                    finished: RenderNotifications.send)
         #endif
     }
 

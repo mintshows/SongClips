@@ -15,6 +15,42 @@ enum PhoneYTDLP {
         }
     }
 
+    /// The folder of the yt-dlp update from Settings (#213). The app bundle cannot change, so
+    /// the update goes here. Python loads it first at the next start of the app.
+    static var updateFolder: URL { URL.applicationSupportDirectory.appending(path: "yt-dlp-update", directoryHint: .isDirectory) }
+
+    /// The result of an update check.
+    struct UpdateResult: Decodable, Sendable {
+        /// "current" or "updated".
+        var status: String
+        var version: String
+        var isUpdated: Bool { status == "updated" }
+    }
+
+    /// Gets the newest yt-dlp from PyPI into `updateFolder`. It is used after the next start.
+    static func update(force: Bool = false) async throws -> UpdateResult {
+        let folder = updateFolder
+        try FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let text = try await background {
+            try PythonRuntime.shared.call("update_ytdlp", PythonRuntime.json(["folder": folder.path, "force": force]))
+        }
+        return try JSONDecoder().decode(UpdateResult.self, from: Data(text.utf8))
+    }
+
+    /// Removes the update. The app uses its own yt-dlp after the next start.
+    static func removeUpdate() throws {
+        if FileManager.default.fileExists(atPath: updateFolder.path) {
+            try FileManager.default.removeItem(at: updateFolder)
+        }
+    }
+
+    static var hasUpdate: Bool { FileManager.default.fileExists(atPath: updateFolder.path) }
+
+    /// The versions of Python and yt-dlp, and where yt-dlp comes from.
+    static func runtimeVersions() async throws -> PythonRuntime.Versions {
+        try await background { try PythonRuntime.shared.start() }
+    }
+
     /// Like `yt-dlp <arguments>` with -J in the arguments: the info JSON of the first link, and the log.
     static func json(_ arguments: [String]) async throws -> (json: Data, log: [String]) {
         let text = try await run(arguments, progress: nil)
